@@ -99,6 +99,7 @@ body.lit #spot{opacity:1}
     <button id="rollBtn">Roll</button>
     <button id="revealBtn" hidden>Flip all</button>
     <button id="practiceBtn">Practice</button>
+    <button id="testMythBtn" title="Temporary: preview the Mythic reveals">Test Mythic: Red / orange</button>
     <button id="backBtn" hidden>Back to today</button>
     <span id="hint" class="dim"></span>
   </div>
@@ -113,6 +114,13 @@ body.lit #spot{opacity:1}
 @keyframes slam{0%{transform:translateY(-40px) scale(1.4);opacity:0}100%{transform:none;opacity:1}}
 </style>
 <div class="wrap"><h2>Your six kept digits</h2><div class="row" id="digits"></div></div></section>
+
+<div id="myth" hidden aria-hidden="true"><style>
+#myth[hidden]{display:none}
+#myth{position:fixed;inset:0;z-index:95;cursor:pointer}
+#myth canvas{display:block;width:100%;height:100%}
+#testMythBtn{border-style:dashed;font-size:14px}
+</style><canvas id="mythc"></canvas></div>
 
 <div id="loot" hidden><style>
 #loot[hidden]{display:none}
@@ -453,18 +461,89 @@ function confetti(cols,n=160){const W=innerWidth;
   emit(Array.from({length:n},(_,k)=>{const side=k%2,x=side?W*.15:W*.85,a=(side?-1:1)*(.3+Math.random()*.9)-Math.PI/2+(side?0:0);
     const s=8+Math.random()*9;return{x,y:innerHeight*.75,vx:(side?1:-1)*Math.abs(Math.cos(a))*s*.8,vy:-Math.abs(Math.sin(a))*s-4,g:.22,r:Math.random()*6,vr:(Math.random()-.5)*.3,w:7+Math.random()*7,h:4+Math.random()*6,c:cols[k%cols.length],s:Math.random()<.2?'dot':'rect',life:110+Math.random()*60}}))}
 let lootT=null,lastNew=null;
-async function lootReveal(hex){
-  const r=G(hex),L=$('loot'),rc=RC[r.rar];
-  L.style.setProperty('--rc',rc+'55');L.style.setProperty('--rc2',r.rar==='Mythic'?'#fff':rc);
+// --- Mythic reveal: a 2.8s full-screen canvas intro, styled by hue family, tinted with the rolled hex ---
+const MYTH_TESTS=[['ember','FF4A1C','Red / orange'],['sun','FFD21A','Yellow'],['aurora','19E6A0','Green / cyan'],['storm','2F7BFF','Blue'],['cosmic','B14CFF','Purple / pink'],['mono','BDBDBD','Neutral']];
+function famOf(hex){const[h,s,l]=hsl(hex),c=s*(1-Math.abs(2*l-1));if(c<.12)return'mono';if(h<45||h>=345)return'ember';if(h<70)return'sun';if(h<195)return'aurora';if(h<255)return'storm';return'cosmic'}
+const tint=(hex,a,w=0)=>{const v=rgb(hex).map(c=>Math.round(c+(255-c)*w));return`rgba(${v[0]},${v[1]},${v[2]},${a})`};
+const ease=t=>1-(1-t)**3,clamp01=t=>Math.max(0,Math.min(1,t)),backOut=t=>1+2.7*(t-1)**3+1.7*(t-1)**2;
+function star(x,X,Y,r,a){x.save();x.translate(X,Y);x.rotate(a);x.beginPath();for(let i=0;i<8;i++){const rr=i%2?r*.28:r,an=i*Math.PI/4;x.lineTo(Math.cos(an)*rr,Math.sin(an)*rr)}x.closePath();x.fill();x.restore()}
+const MFX={
+  ember(x,t,o){const{cx,cy,R,P,hex}=o;
+    const g=x.createRadialGradient(cx,cy,0,cx,cy,R*(.15+.5*ease(t)));g.addColorStop(0,tint(hex,.9,.5));g.addColorStop(.4,tint(hex,.45));g.addColorStop(1,tint(hex,0));x.fillStyle=g;x.fillRect(0,0,o.W,o.H);
+    if(t<.3){x.strokeStyle=tint(hex,1-t/.3,.6);x.lineWidth=18*(1-t/.3);x.beginPath();x.arc(cx,cy,R*1.4*ease(t/.3),0,7);x.stroke()}
+    for(const p of P){const d=R*(.05+1.1*p.s)*ease(clamp01(t*1.3)),X=cx+Math.cos(p.a)*d,Y=cy+Math.sin(p.a)*d-t*t*220*p.r,al=clamp01(1-t*1.1+p.o*.3);
+      x.fillStyle=tint(hex,al,p.o*.7);x.beginPath();x.arc(X,Y,1+3.5*p.r*(1-t*.5),0,7);x.fill()}},
+  sun(x,t,o){const{cx,cy,R,P,hex}=o,rot=t*1.6,n=18,al=clamp01(t*5);
+    for(let i=0;i<n;i++){const a=rot+i*2*Math.PI/n,w=.075;const g=x.createRadialGradient(cx,cy,0,cx,cy,R);g.addColorStop(0,tint(hex,.75*al,.4));g.addColorStop(1,tint(hex,0));
+      x.fillStyle=g;x.beginPath();x.moveTo(cx,cy);x.arc(cx,cy,R*1.2,a-w,a+w);x.closePath();x.fill()}
+    const g=x.createRadialGradient(cx,cy,0,cx,cy,R*.45);g.addColorStop(0,tint(hex,.9,.7));g.addColorStop(1,tint(hex,0));x.fillStyle=g;x.fillRect(0,0,o.W,o.H);
+    for(const p of P.slice(0,90)){const tw=Math.sin(t*14+p.o*30);if(tw<=0)continue;const d=R*(.15+.75*p.s);x.fillStyle=tint(hex,tw*al,.75);star(x,cx+Math.cos(p.a+rot*.3)*d,cy+Math.sin(p.a+rot*.3)*d,3+7*p.r*tw,t*3)}},
+  aurora(x,t,o){const{W,H,cx,cy,R,hex}=o,sweep=W*ease(clamp01(t*1.5));x.save();x.beginPath();x.rect(0,0,sweep,H);x.clip();
+    for(let i=0;i<5;i++){const base=H*(.18+.15*i),amp=40+20*i;x.beginPath();
+      for(let X=0;X<=W;X+=16)x.lineTo(X,base+Math.sin(X*.006+t*7+i*1.3)*amp+Math.sin(X*.013-t*4)*amp*.4);
+      for(let X=W;X>=0;X-=16)x.lineTo(X,base+90+Math.sin(X*.006+t*7+i*1.3+.6)*amp);x.closePath();
+      const g=x.createLinearGradient(0,base-amp,0,base+90+amp);g.addColorStop(0,tint(hex,0));g.addColorStop(.5,tint(hex,.38,i*.12));g.addColorStop(1,tint(hex,0));x.fillStyle=g;x.fill()}
+    x.restore();
+    for(let i=0;i<4;i++){const k=t*1.5-i*.18;if(k<=0||k>1)continue;x.strokeStyle=tint(hex,(1-k)*.8,.5);x.lineWidth=3+6*(1-k);x.beginPath();x.ellipse(cx,cy,R*k,R*k*.55,0,0,7);x.stroke()}},
+  storm(x,t,o){const{W,H,cx,cy,R,hex,B}=o;
+    for(let i=0;i<5;i++){const k=(t-.08-i*.09)*1.7;if(k<=0||k>1)continue;x.strokeStyle=tint(hex,(1-k),.55);x.lineWidth=14*(1-k)+2;x.beginPath();x.arc(cx,cy,R*1.3*ease(k),0,7);x.stroke()}
+    for(const[s0,s1,bolt]of B){if(t<s0||t>s1+.08)continue;const f=t<=s1?1:1-(t-s1)/.08;
+      x.fillStyle=`rgba(255,255,255,${.55*f})`;x.fillRect(0,0,W,H);
+      x.strokeStyle=tint(hex,f,.75);x.shadowColor=tint(hex,1);x.shadowBlur=30;x.lineWidth=4;x.beginPath();bolt.forEach(([X,Y],j)=>j?x.lineTo(X,Y):x.moveTo(X,Y));x.stroke();
+      x.lineWidth=1.5;x.strokeStyle=`rgba(255,255,255,${f})`;x.stroke();x.shadowBlur=0}
+    const g=x.createRadialGradient(cx,cy,0,cx,cy,R*.5);g.addColorStop(0,tint(hex,.6*clamp01(t*3),.3));g.addColorStop(1,tint(hex,0));x.fillStyle=g;x.fillRect(0,0,W,H)},
+  cosmic(x,t,o){const{W,H,cx,cy,R,P,hex}=o;
+    const g=x.createRadialGradient(cx,cy,0,cx,cy,R);g.addColorStop(0,tint(hex,.45*clamp01(t*3),.2));g.addColorStop(.6,tint(hex,.12));g.addColorStop(1,tint(hex,0));x.fillStyle=g;x.fillRect(0,0,W,H);
+    for(const p of P){const life=(p.o+t*.9)%1,rad=R*.95*(1-life),ang=p.a+(1-life)*5+t*3;x.fillStyle=tint(hex,Math.min(1,life*2)*.9,p.r*.7);x.beginPath();x.arc(cx+Math.cos(ang)*rad,cy+Math.sin(ang)*rad*.8,.8+2.6*p.s,0,7);x.fill()}
+    for(let i=0;i<16;i++){const p=P[i],X=W*(.08+.84*p.o),Y=H*(1.1-(p.s*.6+t*.7)),z=10+22*p.r;x.save();x.translate(X,Y);x.rotate(t*4*(p.r-.5)+p.a);
+      x.fillStyle=tint(hex,.55,.35);x.strokeStyle=tint(hex,.9,.8);x.lineWidth=1.5;x.beginPath();x.moveTo(0,-z);x.lineTo(z*.55,z*.4);x.lineTo(-z*.5,z*.6);x.closePath();x.fill();x.stroke();x.restore()}},
+  mono(x,t,o){const{W,H,cx,cy,R,P,hex}=o;
+    if(t<.22){x.fillStyle=`rgba(255,255,255,${1-t/.22})`;x.fillRect(0,0,W,H)}
+    const k=ease(clamp01((t-.15)/.5)),g=x.createRadialGradient(cx,cy,0,cx,cy,R*(.12+.5*k));g.addColorStop(0,'rgba(255,255,255,.32)');g.addColorStop(.7,'rgba(255,255,255,.08)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,W,H);
+    x.fillStyle=`rgba(255,255,255,${.12*k})`;x.beginPath();x.moveTo(cx-40,0);x.lineTo(cx+40,0);x.lineTo(cx+R*.35*k+60,H);x.lineTo(cx-R*.35*k-60,H);x.closePath();x.fill();
+    for(const p of P.slice(0,70)){const X=cx+(p.o-.5)*R*.6*k,Y=H*((p.s+t*.15*p.r)%1);x.fillStyle=`rgba(255,255,255,${.5*k*p.r})`;x.beginPath();x.arc(X,Y,1+1.5*p.r,0,7);x.fill()}}
+};
+let mythBusy=false;
+function mythicIntro(hex){return new Promise(done=>{
+  if(calm.matches||mythBusy)return done();mythBusy=true;
+  const M=$('myth'),c=$('mythc'),x=c.getContext('2d'),dpr=devicePixelRatio||1,W=innerWidth,H=innerHeight;M.hidden=false;
+  c.width=W*dpr;c.height=H*dpr;
+  const fam=famOf(hex),cx=W/2,cy=H/2,R=Math.hypot(W,H)/2,D=2800,t0=performance.now();
+  const P=Array.from({length:240},()=>({a:Math.random()*6.283,s:Math.random(),r:Math.random(),o:Math.random()}));
+  const B=[[.1,.15],[.3,.34],[.5,.53]].map(([a,b])=>{let X=W*(.2+.6*Math.random()),Y=0;const pts=[[X,Y]];while(Y<cy){Y+=H*.06;X+=(cx-X)*.18+(Math.random()-.5)*70;pts.push([X,Y])}return[a,b,pts]});
+  let skip=false;const onSkip=()=>{skip=true};M.addEventListener('click',onSkip);
+  const o={W,H,cx,cy,R,P,B,hex};
+  function frame(now){const t=Math.min(1,(now-t0)/D);
+    x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+    if(fam==='ember'&&t<.4){const k=(1-t/.4)*16;x.translate((Math.random()-.5)*k,(Math.random()-.5)*k)}
+    x.fillStyle=`rgba(4,3,8,${Math.min(.95,t*5)})`;x.fillRect(-60,-60,W+120,H+120);
+    x.globalCompositeOperation='lighter';MFX[fam](x,t,o);x.globalCompositeOperation='source-over';
+    const ok=clamp01((t-.32)/.35),rr=Math.min(W,H)*.13*Math.max(0,backOut(ok));
+    if(ok>0){x.shadowColor='#'+hex;x.shadowBlur=70;x.fillStyle='#'+hex;x.beginPath();x.arc(cx,cy,rr,0,7);x.fill();x.shadowBlur=0}
+    const tk=clamp01((t-.5)/.2);if(tk>0){const fs=Math.min(W*.13,92)*(1.6-.6*ease(tk));x.globalAlpha=tk;x.textAlign='center';x.textBaseline='middle';
+      x.font=`900 ${fs}px Unbounded,"Arial Black",sans-serif`;x.shadowColor=tint(hex,1);x.shadowBlur=30;x.fillStyle='#fff';x.fillText('MYTHIC',cx,cy+rr+fs*.75);
+      x.shadowBlur=0;x.font=`800 ${Math.max(16,fs*.28)}px Inter,sans-serif`;x.fillStyle=tint(hex,1,.55);x.fillText('#'+hex,cx,cy+rr+fs*1.45);x.globalAlpha=1}
+    if(t>.86){x.fillStyle=`rgba(255,255,255,${(t-.86)/.14})`;x.fillRect(-60,-60,W+120,H+120)}
+    if(t<1&&!skip)requestAnimationFrame(frame);else{M.removeEventListener('click',onSkip);M.hidden=true;mythBusy=false;done()}}
+  requestAnimationFrame(frame)})}
+async function lootReveal(hex,opt={}){
+  if(mythBusy)return;
+  const r=G(hex),L=$('loot'),rar=opt.force?'Mythic':r.rar,rc=RC[rar],gr=opt.force?'S+':r.g;
+  L.style.setProperty('--rc',rc+'55');L.style.setProperty('--rc2',rar==='Mythic'?'#fff':rc);
   await realReady;const rn=realName(hex);
+  if(rar==='Mythic')await mythicIntro(hex);
   $('lootc').style.setProperty('--lc','#'+hex);
-  $('lootc').innerHTML=`<div class="orb" style="background:#${hex}"></div><div class="lg">${r.g}</div><div class="lr">${r.rar}</div><div class="lh">#${hex}</div><div class="ln">${esc(rn.name)} · ${rn.match}% match</div>${lastNew===rn.name?'<div class="lnew">NEW in your album!</div>':''}<div class="tap">Tap anywhere to continue</div>`;
+  $('lootc').innerHTML=`<div class="orb" style="background:#${hex}"></div><div class="lg">${gr}</div><div class="lr">${rar}${opt.label?' · '+esc(opt.label):''}</div><div class="lh">#${hex}</div><div class="ln">${esc(rn.name)} · ${rn.match}% match</div>${!opt.force&&lastNew===rn.name?'<div class="lnew">NEW in your album!</div>':''}<div class="tap">Tap anywhere to continue</div>`;
   L.classList.remove('out');L.hidden=false;
   const cols=['#'+hex,...cs.map(c=>'#'+c.hex),'#fff',rc];
-  setTimeout(()=>confetti(cols,r.total>=85?260:r.total>=63?170:110),350);
-  if(r.total>=85)setTimeout(()=>confetti(cols,160),1300);
+  const big=rar==='Mythic'||r.total>=85;
+  setTimeout(()=>confetti(cols,big?260:r.total>=63?170:110),350);
+  if(big)setTimeout(()=>confetti(cols,160),1300);
   clearTimeout(lootT);lootT=setTimeout(closeLoot,calm.matches?1800:4200);
 }
+let mythTest=0;
+$('testMythBtn').addEventListener('click',()=>{if(mythBusy)return;const[f,h,lab]=MYTH_TESTS[mythTest];mythTest=(mythTest+1)%MYTH_TESTS.length;
+  $('testMythBtn').textContent='Test Mythic: '+MYTH_TESTS[mythTest][2];lootReveal(h,{force:true,label:'Test: '+lab})});
 function closeLoot(){const L=$('loot');if(L.hidden)return;clearTimeout(lootT);L.classList.add('out');setTimeout(()=>{L.hidden=true;$('report').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'start'})},420)}
 $('loot').addEventListener('click',closeLoot);
 addEventListener('keydown',e=>{if(e.key==='Escape')closeLoot()});
