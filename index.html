@@ -40,10 +40,12 @@ body.lit #spot{opacity:1}
 .meta{display:flex;gap:10px;font-size:13px}
 .meta span{background:var(--glass);border:1px solid var(--edge);border-radius:999px;padding:5px 12px;color:var(--dim)}
 .meta b{color:var(--ink)}
+.sbtn{min-height:30px;padding:0 12px;font-size:13px;border-radius:999px}
+.sbtn[aria-pressed=false]{color:var(--dim)}
 </style>
 <div class="wrap"><div class="bar">
   <div class="logo"><span class="ico" aria-hidden="true"><i style="background:#FF3D7F;color:#FF3D7F"></i><i style="background:#FFB800;color:#FFB800"></i><i style="background:#00E09E;color:#00E09E"></i><i style="background:#00C2FF;color:#00C2FF"></i><i style="background:#7B2FF7;color:#7B2FF7"></i><i style="background:#fff;color:#fff"></i></span>Hex Roll</div>
-  <div class="meta"><span>Streak <b id="streak">0</b></span><span>Next <b id="count" class="mono">--:--:--</b></span></div>
+  <div class="meta"><button id="soundBtn" class="sbtn" aria-pressed="true">Sound on</button><span>Streak <b id="streak">0</b></span><span>Next <b id="count" class="mono">--:--:--</b></span></div>
 </div></div></header>
 
 <section class="stage"><style>
@@ -302,6 +304,47 @@ body.lit #spot{opacity:1}
 
 <script>
 {
+
+// --- sound effects: synthesized with Web Audio, no files ---
+const SFX=(()=>{
+  let ac=null,master=null,on=true;try{on=localStorage.getItem('hexroll.sound')!=='0'}catch(e){}
+  const wake=()=>{try{if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;ac=new C();master=ac.createGain();master.gain.value=.55;
+    const comp=ac.createDynamicsCompressor();master.connect(comp);comp.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}catch(e){}};
+  addEventListener('pointerdown',wake,true);addEventListener('keydown',wake,true);
+  const ok=()=>on&&ac&&ac.state==='running';
+  function tone(f,d=.15,o={}){if(!ok())return;const t=ac.currentTime+(o.at||0),g=ac.createGain(),v=o.v??.2,os=ac.createOscillator();os.type=o.type||'sine';
+    os.frequency.setValueAtTime(f,t);if(o.to)os.frequency.exponentialRampToValueAtTime(o.to,t+d);if(o.det)os.detune.value=o.det;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+(o.a||.005));g.gain.exponentialRampToValueAtTime(.0001,t+d);os.connect(g);g.connect(master);os.start(t);os.stop(t+d+.05)}
+  let nb=null;const nbuf=()=>{if(nb)return nb;nb=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const c=nb.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=Math.random()*2-1;return nb};
+  function noise(d=.2,o={}){if(!ok())return;const t=ac.currentTime+(o.at||0),src=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();src.buffer=nbuf();
+    f.type=o.ft||'bandpass';f.frequency.setValueAtTime(o.f||1500,t);if(o.fto)f.frequency.exponentialRampToValueAtTime(o.fto,t+d);f.Q.value=o.q||1;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(o.v??.2,t+(o.a||.005));g.gain.exponentialRampToValueAtTime(.0001,t+d);src.connect(f);f.connect(g);g.connect(master);src.start(t,Math.random());src.stop(t+d+.05)}
+  const N=[523.25,587.33,659.25,783.99,880,1046.5,1174.66,1318.5];
+  const api={
+    get on(){return on},set on(v){on=v;try{localStorage.setItem('hexroll.sound',v?'1':'0')}catch(e){}},wake,
+    deal(){for(let i=0;i<6;i++){noise(.12,{at:i*.11,f:2600,fto:900,q:.8,v:.16});tone(220+i*30,.06,{at:i*.11+.03,type:'triangle',v:.08})}},
+    flip(i=0,at=0){noise(.08,{at,f:3000,q:2,v:.12});tone(N[i%8]*.75,.14,{at:at+.02,type:'triangle',to:N[i%8],v:.16})},
+    slam(i){tone(150,.18,{to:55,type:'sine',v:.35});noise(.07,{f:800,q:.7,v:.18});tone(N[i],.35,{type:'square',v:.05,at:.02});tone(N[i]*2,.25,{v:.06,at:.02})},
+    reveal(rar){const k=['Common','Uncommon','Rare','Epic','Legendary','Mythic'].indexOf(rar),n=2+k;
+      for(let i=0;i<n;i++)tone(N[i]*(k>=4?1:.5)*2,.5,{at:i*.09,type:'triangle',v:.14});
+      if(k>=3)for(let i=0;i<10;i++)tone(2000+Math.random()*2500,.25,{at:.3+i*.05,v:.03});
+      if(k>=4){tone(N[0],1.4,{at:n*.09,v:.1,type:'sawtooth',a:.05});tone(N[2],1.4,{at:n*.09,v:.08,type:'sawtooth',a:.05,det:6});tone(N[4],1.4,{at:n*.09,v:.08,a:.05})}},
+    pop(n=6){for(let i=0;i<n;i++)noise(.06,{at:i*.04+Math.random()*.05,f:1200+Math.random()*2500,q:3,v:.12})},
+    mythic(fam){
+      noise(2.5,{f:200,fto:3000,ft:'lowpass',v:.18,a:1.8});tone(55,2.6,{v:.18,a:.3});tone(N[0]/2,.9,{at:1.6,to:N[0],type:'sawtooth',v:.06,a:.4});
+      if(fam==='ember'){noise(.6,{f:120,ft:'lowpass',v:.5});for(let i=0;i<24;i++)noise(.03,{at:.1+Math.random()*1.8,f:2500+Math.random()*3000,q:4,v:.12})}
+      if(fam==='sun'){[0,2,4,5].forEach((n,i)=>tone(N[n]*2,1.6,{at:.2+i*.18,v:.07,a:.2}));for(let i=0;i<14;i++)tone(3000+Math.random()*3000,.15,{at:.3+Math.random()*1.8,v:.04})}
+      if(fam==='aurora'){[0,3,5].forEach((n,i)=>{tone(N[n],2.4,{v:.07,a:.8,det:-8});tone(N[n],2.4,{v:.07,a:.8,det:9})});noise(1.8,{f:600,fto:2400,q:6,v:.08,a:.6})}
+      if(fam==='storm'){[.1,.3,.5].forEach(t=>{noise(.5,{at:t*2.8,f:3000,ft:'highpass',v:.45});noise(1.2,{at:t*2.8+.03,f:180,ft:'lowpass',v:.45})})}
+      if(fam==='cosmic'){noise(2.4,{f:300,fto:4000,q:8,v:.12,a:.4});[0,2,6].forEach(n=>tone(N[n]/2,2.4,{v:.06,a:.6,type:'triangle',det:Math.random()*20-10}));for(let i=0;i<10;i++)tone(1800+i*120,.12,{at:.4+i*.17,v:.04})}
+      if(fam==='mono'){noise(.4,{f:5000,ft:'highpass',v:.4});tone(110,1.6,{v:.2,at:.05});tone(880,1.8,{at:.5,v:.05,a:.5})}
+      tone(N[0]*2,1.2,{at:1.45,type:'triangle',v:.12});tone(N[2]*2,1.2,{at:1.5,type:'triangle',v:.1});tone(N[4]*2,1.2,{at:1.55,type:'triangle',v:.1});
+      noise(.4,{at:2.4,f:6000,ft:'highpass',v:.25,a:.3})},
+    ok(){tone(N[2],.12,{type:'triangle',v:.16});tone(N[5],.25,{at:.09,type:'triangle',v:.16})},
+    bad(){tone(180,.18,{type:'square',to:120,v:.07});tone(150,.22,{at:.12,type:'square',to:90,v:.07})},
+    blip(){tone(N[4]*2,.08,{type:'triangle',v:.1})},
+    tick(){tone(900,.03,{type:'square',v:.03})}
+  };return api})();
 const LEGACY=[["Red","#FF0000"],["Lime","#00FF00"],["Blue","#0000FF"],["Yellow","#FFFF00"],["Cyan","#00FFFF"],["Magenta","#FF00FF"],["Black","#000000"],["White","#FFFFFF"],["Orange","#FFA500"],["Purple","#800080"],["Pink","#FFC0CB"],["Gold","#FFD700"],["Crimson","#DC143C"],["Indigo","#4B0082"],["Teal","#008080"],["Lavender","#E6E6FA"],["Cerulean","#007BA7"],["Vermilion","#E34234"],["Chartreuse","#7FFF00"],["Coquelicot","#FF3800"],["Falu Red","#801818"],["Glaucous","#6082B6"],["Wenge","#645452"],["Xanadu","#738678"],["Gamboge","#E49B0F"],["Caput Mortuum","#592720"],["Amaranth","#E52B50"],["Byzantium","#702963"],["Celadon","#ACE1AF"],["Cinnabar","#E44D2E"],["Coral","#FF7F50"],["Mikado Yellow","#FFC40C"],["Mauve","#E0B0FF"],["Periwinkle","#CCCCFF"],["Puce","#CC8899"],["Tiffany Blue","#0ABAB5"],["Klein Blue","#002FA7"],["Atomic Tangerine","#FF9966"],["Heliotrope","#DF73FF"],["Isabelline","#F4F0EC"],["Jasmine","#F8DE7E"],["Jazzberry Jam","#A50B5E"],["Lapis Lazuli","#26619C"],["Malachite","#0BDA51"],["Nyanza","#E9FFDB"],["Orchid","#DA70D6"],["Persimmon","#EC5800"],["Razzmatazz","#E3256B"],["Sinopia","#CB410B"],["Taupe","#483C32"],["Ultramarine","#120A8F"],["Viridian","#40826D"],["Zaffre","#0014A8"],["Aureolin","#FDEE00"],["Bittersweet","#FE6F5E"],["Burnt Sienna","#E97451"],["Cornflower","#6495ED"],["Electric Indigo","#6F00FF"],["Feldgrau","#4D5D53"],["Gunmetal","#2A3439"],["Licorice","#1A1110"],["Mint","#3EB489"],["Olivine","#9AB973"],["Pumpkin","#FF7518"],["Rose Quartz","#F7CAC9"],["Sage","#BCB88A"],["Vanilla","#F3E5AB"],["Wisteria","#C9A0DC"],["Emerald","#50C878"],["Saffron","#F4C430"],["Fandango","#B53389"],["Smalt","#003399"],["Verdigris","#43B3AE"],["Eggplant","#614051"],["Cyclamen","#F56FA1"],["Arylide Yellow","#E9D66B"],["Sepia","#704214"],["Celeste","#B2FFFF"]];
 const CLASSIC="Alice Blue:F0F8FF|Antique White:FAEBD7|Aqua:00FFFF|Aquamarine:7FFFD4|Azure:F0FFFF|Beige:F5F5DC|Bisque:FFE4C4|Black:000000|Blanched Almond:FFEBCD|Blue:0000FF|Blue Violet:8A2BE2|Brown:A52A2A|Burlywood:DEB887|Cadet Blue:5F9EA0|Chartreuse:7FFF00|Chocolate:D2691E|Coral:FF7F50|Cornflower Blue:6495ED|Cornsilk:FFF8DC|Crimson:DC143C|Dark Blue:00008B|Dark Cyan:008B8B|Dark Goldenrod:B8860B|Dark Gray:A9A9A9|Dark Green:006400|Dark Khaki:BDB76B|Dark Magenta:8B008B|Dark Olive Green:556B2F|Dark Orange:FF8C00|Dark Orchid:9932CC|Dark Red:8B0000|Dark Salmon:E9967A|Dark Sea Green:8FBC8F|Dark Slate Blue:483D8B|Dark Slate Gray:2F4F4F|Dark Turquoise:00CED1|Dark Violet:9400D3|Deep Pink:FF1493|Deep Sky Blue:00BFFF|Dim Gray:696969|Dodger Blue:1E90FF|Firebrick:B22222|Floral White:FFFAF0|Forest Green:228B22|Fuchsia:FF00FF|Gainsboro:DCDCDC|Ghost White:F8F8FF|Gold:FFD700|Goldenrod:DAA520|Gray:808080|Green:008000|Green Yellow:ADFF2F|Honeydew:F0FFF0|Hot Pink:FF69B4|Indian Red:CD5C5C|Indigo:4B0082|Ivory:FFFFF0|Khaki:F0E68C|Lavender:E6E6FA|Lavender Blush:FFF0F5|Lawn Green:7CFC00|Lemon Chiffon:FFFACD|Light Blue:ADD8E6|Light Coral:F08080|Light Cyan:E0FFFF|Light Goldenrod:FAFAD2|Light Gray:D3D3D3|Light Green:90EE90|Light Pink:FFB6C1|Light Salmon:FFA07A|Light Sea Green:20B2AA|Light Sky Blue:87CEFA|Light Slate Gray:778899|Light Steel Blue:B0C4DE|Light Yellow:FFFFE0|Lime:00FF00|Lime Green:32CD32|Linen:FAF0E6|Maroon:800000|Medium Aquamarine:66CDAA|Medium Blue:0000CD|Medium Orchid:BA55D3|Medium Purple:9370DB|Medium Sea Green:3CB371|Medium Slate Blue:7B68EE|Medium Spring Green:00FA9A|Medium Turquoise:48D1CC|Medium Violet Red:C71585|Midnight Blue:191970|Mint Cream:F5FFFA|Misty Rose:FFE4E1|Moccasin:FFE4B5|Navajo White:FFDEAD|Navy:000080|Old Lace:FDF5E6|Olive:808000|Olive Drab:6B8E23|Orange:FFA500|Orange Red:FF4500|Orchid:DA70D6|Pale Goldenrod:EEE8AA|Pale Green:98FB98|Pale Turquoise:AFEEEE|Pale Violet Red:DB7093|Papaya Whip:FFEFD5|Peach Puff:FFDAB9|Peru:CD853F|Pink:FFC0CB|Plum:DDA0DD|Powder Blue:B0E0E6|Purple:800080|Rebecca Purple:663399|Red:FF0000|Rosy Brown:BC8F8F|Royal Blue:4169E1|Saddle Brown:8B4513|Salmon:FA8072|Sandy Brown:F4A460|Sea Green:2E8B57|Seashell:FFF5EE|Sienna:A0522D|Silver:C0C0C0|Sky Blue:87CEEB|Slate Blue:6A5ACD|Slate Gray:708090|Snow:FFFAFA|Spring Green:00FF7F|Steel Blue:4682B4|Tan:D2B48C|Teal:008080|Thistle:D8BFD8|Tomato:FF6347|Turquoise:40E0D0|Violet:EE82EE|Wheat:F5DEB3|White:FFFFFF|White Smoke:F5F5F5|Yellow:FFFF00|Yellow Green:9ACD32";
 const NICHE="Cerulean:007BA7|Vermilion:E34234|Coquelicot:FF3800|Falu Red:801818|Glaucous:6082B6|Wenge:645452|Xanadu:738678|Gamboge:E49B0F|Caput Mortuum:592720|Amaranth:E52B50|Byzantium:702963|Celadon:ACE1AF|Cinnabar:E44D2E|Mikado Yellow:FFC40C|Mauve:E0B0FF|Periwinkle:CCCCFF|Puce:CC8899|Tiffany Blue:0ABAB5|Klein Blue:002FA7|Atomic Tangerine:FF9966|Heliotrope:DF73FF|Isabelline:F4F0EC|Jasmine:F8DE7E|Jazzberry Jam:A50B5E|Lapis Lazuli:26619C|Malachite:0BDA51|Nyanza:E9FFDB|Persimmon:EC5800|Razzmatazz:E3256B|Sinopia:CB410B|Taupe:483C32|Ultramarine:120A8F|Viridian:40826D|Zaffre:0014A8|Aureolin:FDEE00|Bittersweet:FE6F5E|Burnt Sienna:E97451|Electric Indigo:6F00FF|Feldgrau:4D5D53|Gunmetal:2A3439|Licorice:1A1110|Mint:3EB489|Olivine:9AB973|Pumpkin:FF7518|Rose Quartz:F7CAC9|Sage:BCB88A|Vanilla:F3E5AB|Wisteria:C9A0DC|Emerald:50C878|Saffron:F4C430|Fandango:B53389|Smalt:003399|Verdigris:43B3AE|Eggplant:614051|Cyclamen:F56FA1|Arylide Yellow:E9D66B|Sepia:704214|Celeste:B2FFFF|Alizarin:E32636|Amber:FFBF00|Apricot:FBCEB1|Asparagus:87A96B|Azure Blue:007FFF|Baby Blue:89CFF0|Bistre:3D2B1F|Bole:79443B|Bondi Blue:0095B6|Brandeis Blue:0070FF|Buff:F0DC82|Burgundy:800020|Burnt Umber:8A3324|Cambridge Blue:A3C1AD|Cardinal:C41E3A|Carmine:960018|Carnation Pink:FFA6C9|Carrot Orange:ED9121|Cerise:DE3163|Champagne:F7E7CE|Charcoal:36454F|Cherry Blossom:FFB7C5|Chestnut:954535|Cobalt Blue:0047AB|Coffee:6F4E37|Copper:B87333|Cordovan:893F45|Cosmic Latte:FFF8E7|Cream:FFFDD0|Dandelion:F0E130|Denim:1560BD|Desert Sand:EDC9AF|Ecru:C2B280|Eggshell:F0EAD6|Eminence:6C3082|Fallow:C19A6B|Fawn:E5AA70|Fern Green:4F7942|Field Drab:6C541E|Flame:E25822|Flax:EEDC82|Folly:FF004F|French Rose:F64A8A|Fulvous:E48400|Ginger:B06500|Glitter:E6E8FA|Grullo:A99A86|Harlequin:3FFF00|Hunter Green:355E3B|Iceberg:71A6D2|Icterine:FCF75E|Inchworm:B2EC5D|Jade:00A86B|Jet:343434|Jonquil:F4CA16|Kelly Green:4CBB17|Languid Lavender:D6CADD|Lava:CF1020|Lemon:FFF700|Liberty:545AA7|Lilac:C8A2C8|Lust:E62020|Magenta Haze:9F4576|Magnolia:F8F4FF|Mahogany:C04000|Maize:FBEC5D|Mantis:74C365|Marigold:EAA221|Maya Blue:73C2FB|Mindaro:E3F988|Moonstone:3AA8C1|Moss Green:8A9A5B|Mulberry:C54B8C|Mustard:FFDB58|Myrtle Green:317873|Ochre:CC7722|Old Rose:C08081|Onyx:353839|Orange Peel:FF9F00|Oxblood:4A0000|Oxford Blue:002147|Pastel Pink:DEA5A4|Peach:FFE5B4|Pear:D1E231|Pearl:EAE0C8|Peridot:E6E200|Persian Blue:1C39BB|Persian Green:00A693|Persian Red:CC3333|Phlox:DF00FF|Pine Green:01796F|Pistachio:93C572|Platinum:E5E4E2|Prussian Blue:003153|Raspberry:E30B5C|Raw Umber:826644|Redwood:A45A52|Rose:FF007F|Rosewood:65000B|Rosso Corsa:D40000|Ruby:E0115F|Rufous:A81C07|Russet:80461B|Rust:B7410E|Sandstorm:ECD540|Sangria:92000A|Sapphire:0F52BA|Scarlet:FF2400|Seal Brown:59260B|Shamrock Green:009E60|Shocking Pink:FC0FC0|Skobeloff:007474|Spring Bud:A7FC00|Steel Teal:5F8A8B|Straw:E4D96F|Sunglow:FFCC33|Tangerine:F28500|Tawny:CD5700|Tea Green:D0F0C0|Terra Cotta:E2725B|Thulian Pink:DE6FA1|Timberwolf:DBD7D2|Tuscan Red:7C4848|Tyrian Purple:66023C|Umber:635147|Unmellow Yellow:FFFF66|Vegas Gold:C5B358|Vivid Cerise:DA1D81|Wild Strawberry:FF43A4|Wine:722F37|Xanthic:EEED09|Yale Blue:0F4D92|Zomp:39A78E|Sky Magenta:CF71AF|Mughal Green:306030|Kobe:882D17|Kobi:E79FC4|Keppel:3AB09E|Coyote Brown:81613C|Bazaar:98777B|Glossy Grape:AB92B3|Purpureus:9A4EAE|Sunset Orange:FD5E53|Eerie Black:1B1B1B|Raisin Black:242124|Davy's Grey:555555|Battleship Grey:848482|Cadet Grey:91A3B0|Payne's Grey:536878|Outer Space:414A4C|Nickel:727472|Aero:7CB9E8|Arctic Lime:D0FF14|Bleu de France:318CE7|Blush:DE5D83|Brass:B5A642|Bubbles:E7FEFF|Byzantine:BD33A4|Canary:FFFF99|Caribbean Green:00CC99";
@@ -428,11 +471,11 @@ function doRoll(){
   cs=rollColors(seedOf());S.rolled=true;S.rev=Array(6).fill(false);
   $('combine').hidden=true;$('report').hidden=true;
   if(S.mode==='daily'){pityDays[S.seed]=Math.min(10,dryDays(S.seed));savePity();days[S.seed]=finalOf(cs);if(S.lucky)luckyDays[S.seed]=S.sub||'x';else delete luckyDays[S.seed];if(S.forced)mythicDays[S.seed]=S.sub;else delete mythicDays[S.seed];subDays[S.seed]=S.sub||'';saveBoost();saveOwner();saveDays();renderStreak();}
-  renderCards({deal:true});
+  renderCards({deal:true});SFX.deal();
   anim=setTimeout(()=>{anim=null;updateControls();snap()},calm.matches?0:550+5*110);
   updateControls();snap();
 }
-function reveal(i){if(!S.rolled||S.rev[i]||anim)return;S.rev[i]=true;renderCards({just:[i]});sparkAt(document.querySelector(`.card[data-i="${i}"]`),'#'+cs[i].hex,18);updateControls();snap();if(S.rev.every(Boolean))setTimeout(()=>combine(false),650)}
+function reveal(i){if(!S.rolled||S.rev[i]||anim)return;S.rev[i]=true;renderCards({just:[i]});SFX.flip(i);sparkAt(document.querySelector(`.card[data-i="${i}"]`),'#'+cs[i].hex,18);updateControls();snap();if(S.rev.every(Boolean))setTimeout(()=>combine(false),650)}
 function combine(instant){
   const hex=finalOf(cs);$('combine').hidden=false;
   const fill=(d,c,i)=>{d.textContent=c.hex[i];d.style.background='#'+c.hex;d.style.borderColor='#'+c.hex;d.style.color=textOn(c.hex);d.style.boxShadow=`0 0 24px -2px #${c.hex}`;d.classList.add('on')};
@@ -440,7 +483,7 @@ function combine(instant){
   const dgs=[...document.querySelectorAll('.dg')];
   if(instant||calm.matches){dgs.forEach((d,i)=>fill(d,cs[i],i));showReport(hex,true);if(!instant)lootReveal(hex);return}
   setTimeout(()=>$('combine').scrollIntoView({behavior:'smooth',block:'center'}),100);
-  dgs.forEach((d,i)=>setTimeout(()=>{fill(d,cs[i],i);sparkAt(d,'#'+cs[i].hex,10)},400+i*280));
+  dgs.forEach((d,i)=>setTimeout(()=>{fill(d,cs[i],i);sparkAt(d,'#'+cs[i].hex,10);SFX.slam(i)},400+i*280));
   setTimeout(()=>{showReport(hex,true);lootReveal(hex)},400+6*280+350);
 }
 // --- effects: confetti, sparks, loot drop ---
@@ -505,7 +548,7 @@ function mythicIntro(hex){return new Promise(done=>{
   if(calm.matches||mythBusy)return done();mythBusy=true;
   const M=$('myth'),c=$('mythc'),x=c.getContext('2d'),dpr=devicePixelRatio||1,W=innerWidth,H=innerHeight;M.hidden=false;
   c.width=W*dpr;c.height=H*dpr;
-  const fam=famOf(hex),cx=W/2,cy=H/2,R=Math.hypot(W,H)/2,D=2800,t0=performance.now();
+  const fam=famOf(hex),cx=W/2,cy=H/2,R=Math.hypot(W,H)/2,D=2800,t0=performance.now();SFX.mythic(fam);
   const P=Array.from({length:240},()=>({a:Math.random()*6.283,s:Math.random(),r:Math.random(),o:Math.random()}));
   const B=[[.1,.15],[.3,.34],[.5,.53]].map(([a,b])=>{let X=W*(.2+.6*Math.random()),Y=0;const pts=[[X,Y]];while(Y<cy){Y+=H*.06;X+=(cx-X)*.18+(Math.random()-.5)*70;pts.push([X,Y])}return[a,b,pts]});
   let skip=false;const onSkip=()=>{skip=true};M.addEventListener('click',onSkip);
@@ -531,11 +574,11 @@ async function lootReveal(hex,opt={}){
   if(rar==='Mythic')await mythicIntro(hex);
   $('lootc').style.setProperty('--lc','#'+hex);
   $('lootc').innerHTML=`<div class="orb" style="background:#${hex}"></div><div class="lg">${gr}</div><div class="lr">${rar}${opt.label?' · '+esc(opt.label):''}</div><div class="lh">#${hex}</div><div class="ln">${esc(rn.name)} · ${rn.match}% match</div>${!opt.force&&lastNew===rn.name?'<div class="lnew">NEW in your album!</div>':''}<div class="tap">Tap anywhere to continue</div>`;
-  L.classList.remove('out');L.hidden=false;
+  L.classList.remove('out');L.hidden=false;SFX.reveal(rar);
   const cols=['#'+hex,...cs.map(c=>'#'+c.hex),'#fff',rc];
   const big=rar==='Mythic'||r.total>=85;
-  setTimeout(()=>confetti(cols,big?260:r.total>=63?170:110),350);
-  if(big)setTimeout(()=>confetti(cols,160),1300);
+  setTimeout(()=>{confetti(cols,big?260:r.total>=63?170:110);SFX.pop(big?10:6)},350);
+  if(big)setTimeout(()=>{confetti(cols,160);SFX.pop(8)},1300);
   clearTimeout(lootT);lootT=setTimeout(closeLoot,calm.matches?1800:4200);
 }
 function closeLoot(){const L=$('loot');if(L.hidden)return;clearTimeout(lootT);L.classList.add('out');setTimeout(()=>{L.hidden=true;$('report').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'start'})},420)}
@@ -597,7 +640,7 @@ function load(){
 }
 
 $('rollBtn').addEventListener('click',doRoll);
-$('revealBtn').addEventListener('click',()=>{if(anim)return;const just=S.rev.map((v,i)=>v?-1:i).filter(i=>i>=0);S.rev=Array(6).fill(true);renderCards({just});document.querySelectorAll('.card.justopen .in').forEach((e,k)=>e.style.animationDelay=k*120+'ms');updateControls();snap();setTimeout(()=>combine(false),650+just.length*120)});
+$('revealBtn').addEventListener('click',()=>{if(anim)return;const just=S.rev.map((v,i)=>v?-1:i).filter(i=>i>=0);S.rev=Array(6).fill(true);renderCards({just});document.querySelectorAll('.card.justopen .in').forEach((e,k)=>e.style.animationDelay=k*120+'ms');just.forEach((j,k)=>SFX.flip(j,k*.12));updateControls();snap();setTimeout(()=>combine(false),650+just.length*120)});
 $('practiceBtn').addEventListener('click',()=>{if(anim)return;S={mode:'practice',seed:'p'+Math.random().toString(36).slice(2),rolled:false,rev:Array(6).fill(false)};load()});
 $('backBtn').addEventListener('click',()=>{if(anim)return;S=freshDaily();load()});
 $('cards').addEventListener('click',e=>{const c=e.target.closest('.card[data-i]');if(c)reveal(+c.dataset.i)});
@@ -626,6 +669,8 @@ if('IntersectionObserver' in window&&!calm.matches){const io=new IntersectionObs
 else rvEls.forEach(el=>el.classList.add('in'));
 
 $('nCount').textContent=NAMED.length;
+const sb=$('soundBtn'),paintSound=()=>{sb.textContent=SFX.on?'Sound on':'Sound off';sb.setAttribute('aria-pressed',SFX.on)};paintSound();
+sb.addEventListener('click',()=>{SFX.on=!SFX.on;paintSound();if(SFX.on){SFX.wake();setTimeout(()=>SFX.ok(),30)}});
 // --- color album ---
 let album={},albumRolls={};try{album=JSON.parse(localStorage.getItem('hexroll.album')||'{}')||{};albumRolls=JSON.parse(localStorage.getItem('hexroll.albumRolls')||'{}')||{}}catch(e){}
 const saveAlbum=()=>{try{localStorage.setItem('hexroll.album',JSON.stringify(album));localStorage.setItem('hexroll.albumRolls',JSON.stringify(albumRolls))}catch(e){}};
@@ -647,19 +692,19 @@ realReady.then(renderAlbum);renderAlbum();
 $('replayBtn').addEventListener('click',()=>lootReveal(finalOf(cs)));
 $('lockerBtn').addEventListener('click',()=>{const p=$('lockerPanel'),open=p.hidden;p.hidden=!open;$('lockerBtn').setAttribute('aria-expanded',open);if(open){$('lockerInput').focus();p.scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'nearest'})}});
 $('lockerForm').addEventListener('submit',e=>{e.preventDefault();const code=$('lockerInput').value.replace(/\s+/g,'').toUpperCase(),m=$('lockerMsg');const say=(t,c)=>{m.textContent=t;m.className=c};
-  if(code==='OWNER123'||code==='OWNER321'){owner=code==='OWNER123';saveOwner();$('lockerInput').value='';say(owner?'Owner mode on: unlimited daily rolls. Enter OWNER321 to turn it off.':'Owner mode off: back to one daily roll.','ok');updateControls();return}
+  if(code==='OWNER123'||code==='OWNER321'){owner=code==='OWNER123';saveOwner();SFX.ok();$('lockerInput').value='';say(owner?'Owner mode on: unlimited daily rolls. Enter OWNER321 to turn it off.':'Owner mode off: back to one daily roll.','ok');updateControls();return}
   const CODES={LUCKY:{kind:'lucky',key:'hexroll.redeemed',msg:'Unlocked! Your next roll gets 3x luck.'},MYTHIC:{kind:'mythic',key:'hexroll.redeemed.mythic',repeat:true,msg:'Unlocked! Your next roll is a guaranteed Mythic.'}};
   if(!code)return say('Type a code first.','bad');
-  const c=CODES[code];if(!c)return say('That code doesn\'t open anything.','bad');
+  const c=CODES[code];if(!c){SFX.bad();return say('That code doesn\'t open anything.','bad')}
   if(boost)return say((boost==='mythic'?'MYTHIC':'LUCKY')+' is already loaded. Roll to use it first.','ok');
   let used='';try{used=localStorage.getItem(c.key)||''}catch(_){}
   if(used===today()&&!c.repeat)return say(code+' was already used today. Come back tomorrow.','bad');
   boost=c.kind;saveBoost();try{localStorage.setItem(c.key,today())}catch(_){}
-  $('lockerInput').value='';say(c.msg,'ok');updateControls();
+  $('lockerInput').value='';say(c.msg,'ok');SFX.ok();updateControls();
   setTimeout(()=>$('rollBtn').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'center'}),700)});
 document.addEventListener('click',e=>{const b=e.target.closest('.cp');if(!b)return;e.stopPropagation();const v=b.dataset.copy,old=b.innerHTML;
   const done=t=>{b.textContent=t;b.classList.add('done');setTimeout(()=>{b.innerHTML=old;b.classList.remove('done')},1200)};
-  (navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>done('Copied!'),()=>done(v))},true);
+  (navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>{done('Copied!');SFX.blip()},()=>done(v))},true);
 function start(d){S=d&&d.mode&&Array.isArray(d.rev)?d:freshDaily();if(S.mode==='daily'&&S.seed!==today())S=freshDaily();if(S.mode==='daily'&&days[S.seed])S.rolled=true;if(S.rolled&&!days[S.seed]&&S.mode==='daily')S.rolled=false;load();tick();setInterval(tick,1000)}
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
