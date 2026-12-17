@@ -99,7 +99,6 @@ body.lit #spot{opacity:1}
     <button id="rollBtn">Roll</button>
     <button id="revealBtn" hidden>Flip all</button>
     <button id="practiceBtn">Practice</button>
-    <button id="testMythBtn" title="Temporary: preview the Mythic reveals">Test Mythic: Red / orange</button>
     <button id="backBtn" hidden>Back to today</button>
     <span id="hint" class="dim"></span>
   </div>
@@ -119,7 +118,6 @@ body.lit #spot{opacity:1}
 #myth[hidden]{display:none}
 #myth{position:fixed;inset:0;z-index:95;cursor:pointer}
 #myth canvas{display:block;width:100%;height:100%}
-#testMythBtn{border-style:dashed;font-size:14px}
 </style><canvas id="mythc"></canvas></div>
 
 <div id="loot" hidden><style>
@@ -462,7 +460,6 @@ function confetti(cols,n=160){const W=innerWidth;
     const s=8+Math.random()*9;return{x,y:innerHeight*.75,vx:(side?1:-1)*Math.abs(Math.cos(a))*s*.8,vy:-Math.abs(Math.sin(a))*s-4,g:.22,r:Math.random()*6,vr:(Math.random()-.5)*.3,w:7+Math.random()*7,h:4+Math.random()*6,c:cols[k%cols.length],s:Math.random()<.2?'dot':'rect',life:110+Math.random()*60}}))}
 let lootT=null,lastNew=null;
 // --- Mythic reveal: a 2.8s full-screen canvas intro, styled by hue family, tinted with the rolled hex ---
-const MYTH_TESTS=[['ember','FF4A1C','Red / orange'],['sun','FFD21A','Yellow'],['aurora','19E6A0','Green / cyan'],['storm','2F7BFF','Blue'],['cosmic','B14CFF','Purple / pink'],['mono','BDBDBD','Neutral']];
 function famOf(hex){const[h,s,l]=hsl(hex),c=s*(1-Math.abs(2*l-1));if(c<.12)return'mono';if(h<45||h>=345)return'ember';if(h<70)return'sun';if(h<195)return'aurora';if(h<255)return'storm';return'cosmic'}
 const tint=(hex,a,w=0)=>{const v=rgb(hex).map(c=>Math.round(c+(255-c)*w));return`rgba(${v[0]},${v[1]},${v[2]},${a})`};
 const ease=t=>1-(1-t)**3,clamp01=t=>Math.max(0,Math.min(1,t)),backOut=t=>1+2.7*(t-1)**3+1.7*(t-1)**2;
@@ -541,9 +538,6 @@ async function lootReveal(hex,opt={}){
   if(big)setTimeout(()=>confetti(cols,160),1300);
   clearTimeout(lootT);lootT=setTimeout(closeLoot,calm.matches?1800:4200);
 }
-let mythTest=0;
-$('testMythBtn').addEventListener('click',()=>{if(mythBusy)return;const[f,h,lab]=MYTH_TESTS[mythTest];mythTest=(mythTest+1)%MYTH_TESTS.length;
-  $('testMythBtn').textContent='Test Mythic: '+MYTH_TESTS[mythTest][2];lootReveal(h,{force:true,label:'Test: '+lab})});
 function closeLoot(){const L=$('loot');if(L.hidden)return;clearTimeout(lootT);L.classList.add('out');setTimeout(()=>{L.hidden=true;$('report').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'start'})},420)}
 $('loot').addEventListener('click',closeLoot);
 addEventListener('keydown',e=>{if(e.key==='Escape')closeLoot()});
