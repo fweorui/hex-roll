@@ -654,12 +654,12 @@ $('replayBtn').addEventListener('click',()=>lootReveal(finalOf(cs)));
 $('lockerBtn').addEventListener('click',()=>{const p=$('lockerPanel'),open=p.hidden;p.hidden=!open;$('lockerBtn').setAttribute('aria-expanded',open);if(open){$('lockerInput').focus();p.scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'nearest'})}});
 $('lockerForm').addEventListener('submit',e=>{e.preventDefault();const code=$('lockerInput').value.replace(/\s+/g,'').toUpperCase(),m=$('lockerMsg');const say=(t,c)=>{m.textContent=t;m.className=c};
   if(code==='OWNER123'||code==='OWNER321'){owner=code==='OWNER123';saveOwner();$('lockerInput').value='';say(owner?'Owner mode on: unlimited daily rolls. Enter OWNER321 to turn it off.':'Owner mode off: back to one daily roll.','ok');updateControls();return}
-  const CODES={LUCKY:{kind:'lucky',key:'hexroll.redeemed',msg:'Unlocked! Your next roll gets 3x luck.'},MYTHIC:{kind:'mythic',key:'hexroll.redeemed.mythic',msg:'Unlocked! Your next roll is a guaranteed Mythic.'}};
+  const CODES={LUCKY:{kind:'lucky',key:'hexroll.redeemed',msg:'Unlocked! Your next roll gets 3x luck.'},MYTHIC:{kind:'mythic',key:'hexroll.redeemed.mythic',repeat:true,msg:'Unlocked! Your next roll is a guaranteed Mythic.'}};
   if(!code)return say('Type a code first.','bad');
   const c=CODES[code];if(!c)return say('That code doesn\'t open anything.','bad');
   if(boost)return say((boost==='mythic'?'MYTHIC':'LUCKY')+' is already loaded. Roll to use it first.','ok');
   let used='';try{used=localStorage.getItem(c.key)||''}catch(_){}
-  if(used===today())return say(code+' was already used today. Come back tomorrow.','bad');
+  if(used===today()&&!c.repeat)return say(code+' was already used today. Come back tomorrow.','bad');
   boost=c.kind;saveBoost();try{localStorage.setItem(c.key,today())}catch(_){}
   $('lockerInput').value='';say(c.msg,'ok');updateControls();
   setTimeout(()=>$('rollBtn').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'center'}),700)});
