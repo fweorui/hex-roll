@@ -393,7 +393,7 @@ function grade(hex,mult=1,pity=0){
   if(distinct===1){luck+=60;notes.push(['Six of a kind',1])}
   else if(hex[0]===hex[1]&&hex[2]===hex[3]&&hex[4]===hex[5]){luck+=25;notes.push(['Twin pairs: short form #'+hex[0]+hex[2]+hex[4],1])}
   if(distinct>1&&hex===[...hex].reverse().join('')){luck+=20;notes.push(['Palindrome',1])}
-  if(/(.)\1\1/.test(hex)){luck+=8;notes.push(['Triple digit',1])}
+  {const run=Math.max(...hex.match(/(.)\1*/g).map(x=>x.length));if(run>=3&&run<6){luck+=[0,0,0,10,24,40][run];notes.push([['','','','Triple digit','Four in a row','Five in a row'][run],1])}}
   if(/^[A-F]+$/.test(hex)){luck+=15;notes.push(['All letters',1])}
   if(/^\d+$/.test(hex)){luck+=10;notes.push(['All numbers',1])}
   const seq='0123456789ABCDEF';for(let i=0;i<=2;i++){const p=hex.substr(i,4);if(seq.includes(p)||[...seq].reverse().join('').includes(p)){luck+=15;notes.push(['Straight: '+p,1]);break}}
