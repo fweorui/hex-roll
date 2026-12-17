@@ -346,6 +346,16 @@ const SFX=(()=>{
       noise(.25,{at:T(.68),f:2500,fto:600,q:1,v:.25});
       tone(N[0]*2,1.2,{at:T(.78),type:'triangle',v:.12});tone(N[2]*2,1.2,{at:T(.79),type:'triangle',v:.1});tone(N[4]*2,1.2,{at:T(.8),type:'triangle',v:.1});
       noise(.4,{at:T(.9),f:6000,ft:'highpass',v:.22,a:.2})},
+    legend(fam,D=2){const T=f=>f*D;noise(T(.5),{f:300,fto:1800,ft:'lowpass',v:.09,a:T(.4)});
+      if(fam==='dice'){for(let b=0;b<2;b++)noise(.05,{at:T(.08+.34*(b+1)/2.2),f:2200,q:3,v:.22});tone(95,.3,{at:T(.42),to:50,v:.3})}
+      if(fam==='sand')noise(T(.45),{at:T(.05),f:5000,q:.6,v:.08,a:.2});
+      if(fam==='sun')[0,7].forEach((st,i)=>tone(N[0]*Math.pow(2,st/12),T(.5),{at:T(.05+i*.1),v:.05,a:T(.25),type:'triangle'}));
+      if(fam==='palm')for(let i=0;i<10;i++)noise(.07,{at:T(.05+Math.random()*.5),f:3000,q:1.5,v:.05});
+      if(fam==='storm'){noise(.3,{at:T(.15),f:3500,ft:'highpass',v:.3});noise(.5,{at:T(.16),f:200,ft:'lowpass',v:.2})}
+      if(fam==='amethyst')[.05,.13,.09,.17].forEach((a,i)=>tone([2093,2637,2349,2794][i],.9,{at:T(a),v:.04}));
+      if(fam==='liquid')for(let i=0;i<5;i++){const f=250+Math.random()*200;tone(f,.15,{at:T(.05+Math.random()*.45),to:f*2.5,v:.06})}
+      if(fam==='mono')tone(660,1,{at:T(.1),v:.04,a:.3});
+      noise(.2,{at:T(.6),f:2500,fto:700,q:1,v:.18});tone(N[1]*2,.9,{at:T(.72),type:'triangle',v:.1});tone(N[4]*2,.9,{at:T(.74),type:'triangle',v:.08})},
     ok(){tone(N[2],.12,{type:'triangle',v:.16});tone(N[5],.25,{at:.09,type:'triangle',v:.16})},
     bad(){tone(180,.18,{type:'square',to:120,v:.07});tone(150,.22,{at:.12,type:'square',to:90,v:.07})},
     blip(){tone(N[4]*2,.08,{type:'triangle',v:.1})},
@@ -519,7 +529,7 @@ function rr(x,X,Y,w,h,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);
 function star(x,X,Y,r,a){x.save();x.translate(X,Y);x.rotate(a);x.beginPath();for(let i=0;i<8;i++){const q=i%2?r*.28:r,an=i*Math.PI/4;x.lineTo(Math.cos(an)*q,Math.sin(an)*q)}x.closePath();x.fill();x.restore()}
 function bolt(x,X0,Y0,X1,Y1,jag,seed){let s=seed;const rnd=()=>{s=(s*9301+49297)%233280;return s/233280};const n=10;x.beginPath();x.moveTo(X0,Y0);
   for(let i=1;i<n;i++){const k=i/n;x.lineTo(lerp(X0,X1,k)+(rnd()-.5)*jag,lerp(Y0,Y1,k)+(rnd()-.5)*jag*.4)}x.lineTo(X1,Y1)}
-const FLIP0=.68,FLIP1=.78;
+let FLIP0=.68,FLIP1=.78;
 
 function drawCard(x,o,t,st={}){const{cx,cy,cw,ch,hex}=o,k=clamp01((t-FLIP0)/(FLIP1-FLIP0)),front=k>=.5,enter=backOut(clamp01(t/.12));
   x.save();x.translate(cx+(st.dx||0),cy+(st.dy||0));x.rotate(st.rot||0);x.scale(Math.max(.02,Math.abs(Math.cos(Math.PI*k)))*enter*(st.wx||1),enter*(st.wy||1));
@@ -624,21 +634,42 @@ const MYTH={
       for(const p of P.slice(0,70)){x.fillStyle=`rgba(255,255,255,${.45*k*p.r})`;x.beginPath();x.arc(cx+(p.o-.5)*o.cw*2*k,H*((p.s+t*.15*p.r)%1),1+1.5*p.r,0,7);x.fill()}},
     card:t=>({glow:.2+.5*clamp01((t-.15)/.4)})}
 };
+
+// Legendary: same card flip, one lighter effect per color, ~2s, softer finish
+const LEG={
+  dice:{shake:t=>t>=.42&&t<.5?(1-(t-.42)/.08)*7:0,
+    fg(x,t,o){const{cx,cy,cw,ch,W,hex}=o,s=cw*.36,floor=cy+ch*.42,p=clamp01((t-.08)/.34),e=ease(p),X=lerp(cx+W/2+s,cx+cw/2+s*.85,e),Y=floor-Math.abs(Math.sin(p*Math.PI*2))*(1-p)*ch*.3;
+      x.fillStyle='rgba(0,0,0,.3)';x.beginPath();x.ellipse(X,floor+s*.55,s*.5,s*.1,0,0,7);x.fill();die(x,X,Y,s,p>=1?.06:-((1-e)**2)*10,p>=1?5:1+Math.floor(p*10)%6,hex)}},
+  sand:{card:t=>({glow:.35,inside(x,X,Y,w,h){const L=1-clamp01((t-.05)/.45);x.fillStyle='rgba(255,255,255,.05)';x.fillRect(X,Y,w,h);if(L<=0)return;x.fillStyle=tint(O.hex,.95,.35);x.fillRect(X,Y+h*(1-L),w,h*L)}}),
+    fg(x,t,o){const{cx,cy,ch,hex}=o;if(t>.05&&t<.5){x.strokeStyle=tint(hex,.8,.4);x.lineWidth=2;x.beginPath();x.moveTo(cx,cy+ch/2);x.lineTo(cx,cy+ch*.75);x.stroke()}}},
+  sun:{bg(x,t,o){const{cx,cy,ch,R,W,H,hex}=o,e=ease(clamp01(t/.45)),sy=lerp(cy+ch*.9,cy,e),g=x.createRadialGradient(cx,sy,0,cx,sy,R*.7);g.addColorStop(0,tint(hex,.6*e,.5));g.addColorStop(1,tint(hex,0));x.fillStyle=g;x.fillRect(0,0,W,H);
+      for(let i=0;i<12;i++){const a=t*.6+i*Math.PI/6;x.fillStyle=tint(hex,.18*e,.5);x.beginPath();x.moveTo(cx,sy);x.arc(cx,sy,R*.75,a-.04,a+.04);x.closePath();x.fill()}}},
+  palm:{fg(x,t,o){const{cx,cy,cw,ch,H,hex,P}=o;for(let i=0;i<9;i++){const p=P[i],side=i%2?1:-1,f=clamp01(t*1.4-p.o*.3),X=cx+side*(cw*.6+p.s*cw*.6)+Math.sin(t*6+i)*cw*.15,Y=lerp(cy-ch*.8,cy+ch*.7,f);
+      if(f<=0||f>=1)continue;x.save();x.translate(X,Y);x.rotate(Math.sin(t*5+i)*.8);x.fillStyle=tint(hex,.85*(1-f*.5),.15);x.beginPath();x.ellipse(0,0,cw*.1,cw*.035,0,0,7);x.fill();x.restore()}}},
+  storm:{fg(x,t,o){const{cx,cy,ch,W,H,hex}=o;if(t>.15&&t<.24){const f=t<.2?1:1-(t-.2)/.04;x.fillStyle=`rgba(255,255,255,${.25*f})`;x.fillRect(0,0,W,H);
+      x.shadowColor=tint(hex,1);x.shadowBlur=20;x.strokeStyle=tint(hex,f,.7);x.lineWidth=4;bolt(x,W*.3,0,cx,cy-ch/2,90,77);x.stroke();x.shadowBlur=0}},
+    card:t=>({glow:t>.15&&t<.4?.9-(t-.15)*2:.35})},
+  amethyst:{fg(x,t,o){const{cx,cy,cw,ch,hex}=o,b=cy+ch*.5;[[-1,.6,.8,0,-.2],[-1,.85,.5,.08,-.5],[1,.6,.85,.04,.2],[1,.85,.5,.12,.5]].forEach(([s,off,hs,t0,lean])=>{const g=backOut(clamp01((t-.05-t0)/.3));if(g>0)crystal(x,cx+s*(cw/2+cw*off*.5),b+4,cw*.17*hs+6,ch*.45*hs*g,lean,hex)})}},
+  liquid:{bg(x,t,o){const{cx,cy,cw,hex}=o,[h0]=hsl(hex);x.globalCompositeOperation='lighter';for(let i=0;i<3;i++){const a=t*2+i*2.1,X=cx+Math.cos(a)*cw*.8,Y=cy+Math.sin(a)*cw*.6,r=cw*.45;
+      const g=x.createRadialGradient(X,Y,0,X,Y,r);g.addColorStop(0,`hsla(${h0+i*25},90%,65%,.35)`);g.addColorStop(1,`hsla(${h0},90%,60%,0)`);x.fillStyle=g;x.beginPath();x.arc(X,Y,r,0,7);x.fill()}x.globalCompositeOperation='source-over'},
+    card:t=>({glow:.4,wx:1+Math.sin(t*8)*.03,wy:1-Math.sin(t*8)*.025})},
+  mono:{bg(x,t,o){const{cx,H,cw}=o,k=ease(clamp01(t/.4));x.fillStyle=`rgba(255,255,255,${.1*k})`;x.beginPath();x.moveTo(cx-25,0);x.lineTo(cx+25,0);x.lineTo(cx+cw*.9*k+30,H);x.lineTo(cx-cw*.9*k-30,H);x.closePath();x.fill()}}
+};
 let mythBusy=false,O=null;
-function mythicIntro(hex){return new Promise(done=>{
+function mythicIntro(hex,tier='Mythic'){return new Promise(done=>{const leg=tier==='Legendary';FLIP0=leg?.6:.68;FLIP1=leg?.72:.78;
   if(calm.matches||mythBusy)return done();mythBusy=true;
   const M=$('myth'),c=$('mythc'),x=c.getContext('2d'),dpr=devicePixelRatio||1,W=innerWidth,H=innerHeight;M.hidden=false;c.width=W*dpr;c.height=H*dpr;
-  const fam=famOf(hex),F=MYTH[fam],ch=Math.min(H*.42,W*.5*1.4),cw=ch/1.4,cx=W/2,cy=H*.44,R=Math.hypot(W,H)/2,D=3300,t0=performance.now();SFX.mythic(fam,D/1000);
+  const fam=famOf(hex),F=(leg?LEG:MYTH)[fam],ch=Math.min(H*.42,W*.5*1.4)*(leg?.85:1),cw=ch/1.4,cx=W/2,cy=H*.44,R=Math.hypot(W,H)/2,D=leg?2000:3300,t0=performance.now();leg?SFX.legend(fam,D/1000):SFX.mythic(fam,D/1000);
   O={W,H,cx,cy,cw,ch,R,hex,P:Array.from({length:240},()=>({a:Math.random()*6.283,s:Math.random(),r:Math.random(),o:Math.random()}))};
   let skip=false;const onSkip=()=>{skip=true};M.addEventListener('click',onSkip);
   function frame(now){const t=Math.min(1,(now-t0)/D);x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
     const sk=F.shake?F.shake(t):0;if(sk)x.translate((Math.random()-.5)*sk,(Math.random()-.5)*sk);
     x.fillStyle=`rgba(4,3,8,${Math.min(.95,t*6)})`;x.fillRect(-60,-60,W+120,H+120);
     F.bg&&F.bg(x,t,O);drawCard(x,O,t,F.card?F.card(t):{});F.fg&&F.fg(x,t,O);
-    const tk=clamp01((t-FLIP1)/.1);if(tk>0){const fs=Math.min(W*.12,84)*(1.5-.5*ease(tk)),ty=cy+ch/2+fs*.85;x.globalAlpha=tk;x.textAlign='center';x.textBaseline='middle';
-      x.font=`900 ${fs}px Unbounded,"Arial Black",sans-serif`;x.shadowColor=tint(hex,1);x.shadowBlur=30;x.fillStyle='#fff';x.fillText('MYTHIC',cx,ty);
+    const tk=clamp01((t-FLIP1)/.1);if(tk>0){const fs=Math.min(W*(leg?.08:.12),leg?64:84)*(1.5-.5*ease(tk)),ty=cy+ch/2+fs*.85;x.globalAlpha=tk;x.textAlign='center';x.textBaseline='middle';
+      x.font=`900 ${fs}px Unbounded,"Arial Black",sans-serif`;x.shadowColor=leg?'#FFC83D':tint(hex,1);x.shadowBlur=leg?18:30;x.fillStyle=leg?'#FFE08A':'#fff';x.fillText(leg?'LEGENDARY':'MYTHIC',cx,ty);
       x.shadowBlur=0;x.font=`800 ${Math.max(15,fs*.28)}px Inter,sans-serif`;x.fillStyle=tint(hex,1,.55);x.fillText('#'+hex,cx,ty+fs*.7);x.globalAlpha=1}
-    if(t>.9){x.fillStyle=`rgba(255,255,255,${(t-.9)/.1})`;x.fillRect(-60,-60,W+120,H+120)}
+    if(t>.9){x.fillStyle=`rgba(255,255,255,${(t-.9)/.1*(leg?.5:1)})`;x.fillRect(-60,-60,W+120,H+120)}
     if(t<1&&!skip)requestAnimationFrame(frame);else{M.removeEventListener('click',onSkip);M.hidden=true;mythBusy=false;done()}}
   requestAnimationFrame(frame)})}
 async function lootReveal(hex,opt={}){
@@ -646,7 +677,7 @@ async function lootReveal(hex,opt={}){
   const r=G(hex),L=$('loot'),rar=opt.force?'Mythic':r.rar,rc=RC[rar],gr=opt.force?'S+':r.g;
   L.style.setProperty('--rc',rc+'55');L.style.setProperty('--rc2',rar==='Mythic'?'#fff':rc);
   await realReady;const rn=realName(hex);
-  if(rar==='Mythic')await mythicIntro(hex);
+  if(rar==='Mythic'||rar==='Legendary')await mythicIntro(hex,rar);
   $('lootc').style.setProperty('--lc','#'+hex);
   $('lootc').innerHTML=`<div class="orb" style="background:#${hex}"></div><div class="lg">${gr}</div><div class="lr">${rar}${opt.label?' · '+esc(opt.label):''}</div><div class="lh">#${hex}</div><div class="ln">${esc(rn.name)} · ${rn.match}% match</div>${!opt.force&&lastNew===rn.name?'<div class="lnew">NEW in your album!</div>':''}<div class="tap">Tap anywhere to continue</div>`;
   L.classList.remove('out');L.hidden=false;SFX.reveal(rar);
