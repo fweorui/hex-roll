@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hex Roll</title>
+<meta name="claude:search" content="Hex Roll is a daily color loot game. Once a day you deal six mystery chips, flip each one to reveal a color and its hex code, and one digit from each code builds your color of the day. The final color drops like loot with light rays, confetti, a rarity tier and a grade, plus its closest real color name from a 5,000-name list. Dark glowing stage with a drifting aurora of the day's colors, 3D card flips and holographic foil, like a gacha pull or trading card reveal.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#09090F;--ink:#F6F4FF;--dim:#A8A3C2;--glass:rgba(255,255,255,.06);--edge:rgba(255,255,255,.13);--hot:#FF5C7A;--disp:Unbounded,"Arial Black",sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:var(--disp);font-weight:700;line-height:1.05;margin:0}
+.mono{font-variant-numeric:tabular-nums;font-weight:700}
+.wrap{max-width:1080px;margin:0 auto;padding:0 18px;position:relative}
+button{font:700 16px Inter,sans-serif;cursor:pointer;min-height:48px;border-radius:14px;border:1px solid var(--edge);padding:0 24px;color:var(--ink);background:var(--glass);backdrop-filter:blur(8px)}
+button:hover:not(:disabled){background:rgba(255,255,255,.12)}
+button:active:not(:disabled){transform:scale(.95)}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,.card:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.dim{color:var(--dim)}
+html{scroll-behavior:smooth}
+button{translate:var(--mx,0) var(--my,0);transition:translate .25s cubic-bezier(.2,.8,.2,1),background .15s,transform .1s,box-shadow .3s}
+#aura{position:fixed;inset:-20%;z-index:-1;filter:blur(90px) saturate(1.3);opacity:.5;pointer-events:none}
+#aura i{position:absolute;width:42vmax;height:42vmax;border-radius:50%;opacity:.55;animation:drift 22s ease-in-out infinite alternate;transition:background 1.2s}
+@keyframes drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(8vmax,-6vmax) scale(1.15)}100%{transform:translate(-6vmax,7vmax) scale(.9)}}
+#spot{position:fixed;inset:0;pointer-events:none;z-index:50;opacity:0;transition:opacity .4s;background:radial-gradient(240px circle at var(--x,50%) var(--y,50%),rgba(255,255,255,.07),transparent 70%)}
+body.lit #spot{opacity:1}
+.rv{opacity:0;transform:translateY(22px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+.rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}#spot,#fx{display:none}.rv{opacity:1;transform:none}button{translate:none}*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="aura" aria-hidden="true"><i style="left:5%;top:5%;background:#7B2FF7"></i><i style="left:55%;top:0;background:#FF3D7F;animation-delay:-5s"></i><i style="left:30%;top:40%;background:#00C2FF;animation-delay:-9s"></i><i style="left:70%;top:50%;background:#FFB800;animation-delay:-13s"></i><i style="left:0;top:60%;background:#00E09E;animation-delay:-3s"></i><i style="left:45%;top:70%;background:#FF6B2C;animation-delay:-17s"></i></div>
+<div id="spot" aria-hidden="true"></div>
+<canvas id="fx" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:90"></canvas>
+
+<header class="mast"><style>
+.mast .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px}
+.logo{display:flex;align-items:center;gap:10px;font:700 18px var(--disp)}
+.ico{display:grid;grid-template-columns:repeat(3,9px);gap:2px}
+.ico i{width:9px;height:9px;border-radius:2px;box-shadow:0 0 8px currentColor}
+.meta{display:flex;gap:10px;font-size:13px}
+.meta span{background:var(--glass);border:1px solid var(--edge);border-radius:999px;padding:5px 12px;color:var(--dim)}
+.meta b{color:var(--ink)}
+</style>
+<div class="wrap"><div class="bar">
+  <div class="logo"><span class="ico" aria-hidden="true"><i style="background:#FF3D7F;color:#FF3D7F"></i><i style="background:#FFB800;color:#FFB800"></i><i style="background:#00E09E;color:#00E09E"></i><i style="background:#00C2FF;color:#00C2FF"></i><i style="background:#7B2FF7;color:#7B2FF7"></i><i style="background:#fff;color:#fff"></i></span>Hex Roll</div>
+  <div class="meta"><span>Streak <b id="streak">0</b></span><span>Next <b id="count" class="mono">--:--:--</b></span></div>
+</div></div></header>
+
+<section class="stage"><style>
+.stage{padding:10px 0 30px}
+.hero{text-align:center;padding:26px 0 26px}
+.hero h1{font-size:clamp(42px,9vw,84px);font-weight:900;letter-spacing:-.03em;background:linear-gradient(90deg,#FF3D7F,#FFB800,#00E09E,#00C2FF,#7B2FF7,#FF3D7F);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sweep 8s linear infinite}
+@keyframes sweep{to{background-position:200% 0}}
+.hero p{margin:10px auto 0;max-width:46ch;font-size:17px;color:#D9D5EE}
+.hero .date{margin-top:12px;font-size:14px;font-weight:600;color:var(--dim)}
+#modeLabel{color:var(--ink)}#modeLabel.practice{color:var(--hot)}
+.cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;perspective:1100px}
+@media(max-width:680px){.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
+.card{position:relative;aspect-ratio:3/4.3;cursor:pointer;transform-style:preserve-3d}
+.card .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,1.4,.5,1)}
+.card.open .in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;border-radius:16px;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden}
+.back{background:radial-gradient(circle at 30% 20%,#2A2340,#14111F 70%);border:1px solid var(--edge);display:grid;place-items:center}
+.back::before{content:"";position:absolute;inset:8px;border-radius:11px;border:1px dashed rgba(255,255,255,.18)}
+.back b{font:900 clamp(26px,4vw,40px) var(--disp);color:rgba(255,255,255,.16)}
+.back small{position:absolute;bottom:12px;left:0;right:0;text-align:center;font-size:11px;font-weight:700;color:var(--dim);letter-spacing:.04em}
+.card.ready .back{border-color:rgba(255,255,255,.35);box-shadow:0 0 0 1px rgba(255,255,255,.08),0 0 26px -4px var(--glow,#7B2FF7)}
+.card.ready .back b{color:rgba(255,255,255,.55);animation:breathe 2.2s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.4;transform:scale(.92)}}
+.card.ready:hover .in{transform:translateY(-6px) rotateZ(-2deg)}
+.front{transform:rotateY(180deg);background:#fff;color:#111;display:flex;flex-direction:column;box-shadow:0 10px 30px -10px var(--glow,#000)}
+.front .sw{flex:1}
+.front .lab{padding:8px 10px 10px;display:flex;flex-direction:column;gap:2px;position:relative;min-height:70px}
+.front .no{font-size:11px;color:#777;font-weight:700}
+.front .kind{position:absolute;top:8px;right:10px;font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:#111;color:#fff}
+.front .kind.niche{background:linear-gradient(90deg,#FFB800,#FF6B2C)}
+.front .kind.classic{background:#2E86DE}
+.front .code{display:block;font-size:clamp(14px,1.7vw,17px);font-weight:800;color:#111}
+.front .code b{background:#111;color:#fff;border-radius:3px;padding:0 2px}
+.front .nm{font-size:13px;line-height:1.25;color:#444;font-weight:500}
+.front a.nm{text-decoration:none;border-bottom:1px solid #ccc;align-self:flex-start}
+.front .cp{background:none;border:0;color:#111;padding:0;min-height:0;border-radius:3px;text-align:left;align-self:flex-start;backdrop-filter:none}
+.front .cp.done{color:#1B9E5A}
+.card.deal{animation:deal .55s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes deal{0%{opacity:0;transform:translateY(-70px) rotate(-14deg) scale(.7)}100%{opacity:1;transform:none}}
+.card.justopen .in{animation:flip .7s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes flip{0%{transform:rotateY(0) scale(1)}50%{transform:rotateY(90deg) scale(1.08)}100%{transform:rotateY(180deg) scale(1)}}
+.card.justopen::after{content:"";position:absolute;inset:-10px;border-radius:22px;background:radial-gradient(circle,var(--glow) 0,transparent 65%);opacity:0;animation:burst .8s ease-out}
+@keyframes burst{30%{opacity:.8}100%{opacity:0;transform:scale(1.4)}}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px;align-items:center;justify-content:center}
+#rollBtn{min-width:200px;font:900 18px var(--disp);border:0;color:#120A20;background:linear-gradient(90deg,#FFB800,#FF3D7F,#7B2FF7,#00C2FF,#FFB800);background-size:300% 100%;animation:sweep 6s linear infinite;box-shadow:0 8px 30px -8px #FF3D7F}
+#rollBtn:disabled{background:var(--glass);color:var(--dim);box-shadow:none;animation:none;border:1px solid var(--edge)}
+#hint{flex-basis:100%;text-align:center;font-size:14px;font-weight:600;min-height:1.4em}
+</style>
+<div class="wrap">
+  <div class="hero"><h1>Hex Roll</h1><p>Deal six mystery chips. Flip them. One digit from each builds your color of the day.</p><div class="date"><span id="modeLabel">Today's roll</span> · <span id="date"></span> · <span id="sub"></span></div></div>
+  <div class="cards" id="cards"></div>
+  <div class="actions">
+    <button id="rollBtn">Roll</button>
+    <button id="revealBtn" hidden>Flip all</button>
+    <button id="practiceBtn">Practice</button>
+    <button id="backBtn" hidden>Back to today</button>
+    <span id="hint" class="dim"></span>
+  </div>
+</div></section>
+
+<section class="combine" id="combine" hidden><style>
+.combine{padding:10px 0 30px;text-align:center}
+.combine h2{font:700 13px Inter,sans-serif;color:var(--dim);margin-bottom:14px;letter-spacing:.02em}
+.combine .row{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.dg{width:clamp(48px,10vw,66px);aspect-ratio:1;border:2px solid var(--edge);border-radius:12px;display:grid;place-items:center;font:900 clamp(22px,5vw,32px) var(--disp);background:var(--glass);transition:background .25s,box-shadow .3s}
+.dg.on{animation:slam .35s cubic-bezier(.2,1.6,.4,1)}
+@keyframes slam{0%{transform:translateY(-40px) scale(1.4);opacity:0}100%{transform:none;opacity:1}}
+</style>
+<div class="wrap"><h2>Your six kept digits</h2><div class="row" id="digits"></div></div></section>
+
+<div id="loot" hidden><style>
+#loot[hidden]{display:none}
+#loot{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(5,4,10,.86);backdrop-filter:blur(6px);cursor:pointer;animation:fadein .3s}
+@keyframes fadein{from{opacity:0}}
+#loot.out{animation:fadeout .45s forwards}@keyframes fadeout{to{opacity:0}}
+#rays{position:absolute;width:150vmax;height:150vmax;background:repeating-conic-gradient(from 0deg,var(--rc) 0deg 6deg,transparent 6deg 18deg);mask:radial-gradient(circle,#000 0,transparent 55%);-webkit-mask:radial-gradient(circle,#000 0,transparent 55%);opacity:.5;animation:spin 14s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+.lootc{position:relative;text-align:center;animation:drop .9s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes drop{0%{transform:scale(.2) rotate(-20deg);opacity:0}60%{transform:scale(1.08)}100%{transform:none;opacity:1}}
+.lootc .orb{width:min(62vw,250px);aspect-ratio:1;border-radius:28px;margin:0 auto;box-shadow:0 0 80px 10px var(--lc),inset 0 -20px 40px rgba(0,0,0,.2)}
+.lootc .lr{margin-top:22px;font:900 clamp(22px,5vw,34px) var(--disp);color:var(--rc2);text-shadow:0 0 24px var(--rc2)}
+.lootc .lh{font:800 clamp(28px,6vw,44px) Inter,sans-serif;margin-top:6px}
+.lootc .ln{font-size:18px;color:#DDD8F2;margin-top:2px}
+.lootc .lg{position:absolute;right:-14px;top:-18px;width:74px;height:74px;border-radius:50%;display:grid;place-items:center;font:900 30px var(--disp);background:#fff;color:#111;animation:stamp .5s .6s cubic-bezier(.2,1.8,.4,1) both;box-shadow:0 6px 30px rgba(0,0,0,.5)}
+@keyframes stamp{0%{transform:scale(3) rotate(-30deg);opacity:0}100%{transform:rotate(-8deg);opacity:1}}
+.lootc .lnew{display:inline-block;margin-top:12px;font:900 14px var(--disp);color:#111;background:#fff;border-radius:999px;padding:5px 14px;animation:stamp .5s 1s cubic-bezier(.2,1.8,.4,1) both}
+.lootc .tap{margin-top:22px;font-size:13px;color:var(--dim)}
+</style>
+<div id="rays"></div>
+<div class="lootc" id="lootc"></div>
+</div>
+
+<section class="report" id="report" hidden><style>
+.report{padding:16px 0 44px}
+.rgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:34px;align-items:start}
+@media(max-width:780px){.rgrid{grid-template-columns:minmax(0,1fr)}}
+.tiltwrap{perspective:1000px}
+.big{background:#fff;color:#111;border-radius:22px;overflow:hidden;position:relative;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transform-style:preserve-3d;transition:transform .45s cubic-bezier(.2,.8,.2,1),box-shadow .45s;box-shadow:0 0 0 2px var(--rc,#fff),0 20px 60px -10px var(--lc,#000)}
+.big.tilting{transition:transform .08s linear,box-shadow .2s}
+.big .bsw{height:clamp(220px,32vw,300px);position:relative}
+.big .tag{position:absolute;left:14px;top:14px;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:800;backdrop-filter:blur(6px)}
+.big .strip{padding:16px 18px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;transform:translateZ(24px)}
+.glare{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at var(--gx,50%) var(--gy,0%),rgba(255,255,255,.5),transparent 55%);opacity:0;transition:opacity .3s;mix-blend-mode:soft-light;z-index:3}
+.big.tilting .glare{opacity:1}
+.big.foil::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(115deg,transparent 20%,rgba(255,0,150,.25) 35%,rgba(0,220,255,.25) 45%,rgba(255,230,0,.25) 55%,transparent 70%);background-size:250% 250%;mix-blend-mode:color-dodge;animation:foil 4s ease-in-out infinite}
+@keyframes foil{0%{background-position:100% 100%}50%{background-position:0 0}100%{background-position:100% 100%}}
+.big .hx{font:800 clamp(30px,5vw,40px)/1.1 Inter,sans-serif;letter-spacing:-.01em}
+.big .rname{font:700 20px/1.2 var(--disp);margin-top:6px}
+.big .tagline{font-size:15px;color:#555;margin-top:2px}
+.big .match{display:inline-flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;font-weight:800}
+.big .match .m{width:90px;height:6px;border-radius:3px;background:#eee;overflow:hidden}
+.big .match .m i{display:block;height:100%;background:#111}
+.gradeBox{text-align:center;align-self:start;border-radius:14px;padding:8px 12px 10px;min-width:86px;background:#111;color:#fff}
+.grade{font:900 clamp(38px,7vw,50px)/1 var(--disp)}
+.rar{font-weight:800;font-size:12px;color:var(--rc,#fff)}
+.score{font-size:12px;color:#aaa}
+.links{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:14px;border-top:1px solid #eee}
+.links a,.links button{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:12px;background:#f3f3f5;color:#111;font:700 14px Inter,sans-serif;text-decoration:none;border:0;backdrop-filter:none}
+.links a:hover,.links button:hover{background:#e6e6ea}
+.stats{background:var(--glass);border:1px solid var(--edge);border-radius:22px;padding:22px;backdrop-filter:blur(10px)}
+.stats h3{font-size:22px;margin:0 0 16px}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center;margin-bottom:22px}
+.nums b{display:block;font:900 clamp(26px,4vw,36px)/1.1 var(--disp)}
+.nums span{font-size:12px;color:var(--dim);display:block}
+.dist h4{font:700 13px Inter,sans-serif;margin:0 0 10px;color:var(--dim)}
+.drow{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:8px;font-size:14px;font-weight:600}
+.drow .t{height:24px;background:rgba(255,255,255,.06);border-radius:8px;overflow:hidden}
+.drow .f{height:100%;min-width:34px;border-radius:8px;background:rgba(255,255,255,.22);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;width:0;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.drow.top .f{background:var(--c);box-shadow:0 0 18px var(--c)}
+.rainbow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:6px 0}
+.rainbow div{height:28px;border-radius:7px;display:grid;place-items:center;font-size:11px;font-weight:800;opacity:.25}
+.rainbow div.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 4px #fff,0 0 18px #fff}
+.notes{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-wrap:wrap;gap:6px}
+.notes li{border:1px solid var(--edge);border-radius:999px;padding:3px 12px;font-size:13px;font-weight:600;background:rgba(255,255,255,.04)}
+.notes li.lucky{background:linear-gradient(90deg,#FFB800,#FF3D7F);color:#120A20;border:0;font-weight:800}
+.share{display:flex;gap:10px;align-items:center;margin-top:20px;flex-wrap:wrap}
+</style>
+<div class="wrap"><div class="rgrid">
+  <div class="tiltwrap"><div class="big" id="big">
+    <div class="glare"></div>
+    <div class="bsw" id="bSw"><span class="tag" id="bTagR">Color of the day</span></div>
+    <div class="strip">
+      <div>
+        <div class="hx" id="bHex"></div>
+        <div class="rname" id="bName"></div>
+        <div class="tagline" id="bTag"></div>
+        <div class="match" id="bMatch"></div>
+      </div>
+      <div class="gradeBox"><div class="grade" id="bGrade"></div><div class="rar" id="bRar"></div><div class="score" id="bScore"></div></div>
+      <div class="links" id="bLinks"></div>
+    </div>
+  </div></div>
+  <div class="stats rv">
+    <h3>Report card</h3>
+    <div class="nums" id="nums"></div>
+    <div class="dist"><h4>Score breakdown</h4><div id="bars"></div></div>
+    <div class="dist" style="margin-top:18px"><h4>Closest rainbow color</h4><div class="rainbow" id="rainbow"></div><div class="dim" id="rbNote" style="font-size:13px"></div></div>
+    <ul class="notes" id="notes"></ul>
+    <div class="share"><button id="copyBtn">Share result</button><button id="replayBtn">Replay reveal</button><span id="copied" class="dim"></span></div>
+  </div>
+</div></div></section>
+
+<section class="album"><style>
+.album{padding:34px 0 10px}
+.album .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.album h2{font-size:24px}
+.album .sub{color:var(--dim);font-size:14px;margin:4px 0 0}
+.prog{font:900 28px var(--disp)}.prog span{font:600 14px Inter,sans-serif;color:var(--dim)}
+.pbar{height:10px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;margin:10px 0 16px}
+.pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#FF3D7F,#FFB800,#00E09E,#00C2FF,#B26BFF);transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.filters button{min-height:38px;padding:0 13px;font-size:13px;border-radius:999px}
+.filters button[aria-pressed=true]{background:#fff;color:#111;border-color:#fff}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.ac{border-radius:14px;overflow:hidden;background:var(--glass);border:1px solid var(--edge);position:relative;transition:transform .2s}
+.ac:hover{transform:translateY(-3px)}
+.ac .s{height:66px}
+.ac .t{padding:7px 9px 9px;font-size:12px;line-height:1.3;color:var(--dim)}
+.ac .t b{display:block;color:var(--ink);font-size:13px;font-weight:700}
+.ac .r{position:absolute;top:6px;left:6px;font-size:10px;font-weight:800;border-radius:999px;padding:1px 7px;color:#111}
+.ac .x{position:absolute;top:6px;right:6px;font-size:11px;font-weight:800;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:1px 7px}
+.ac.new{box-shadow:0 0 0 2px #fff,0 0 24px rgba(255,255,255,.5)}
+.ac.new::after{content:"NEW";position:absolute;bottom:8px;right:8px;font:900 10px var(--disp);color:#111;background:#fff;border-radius:6px;padding:2px 6px}
+#aMore{margin-top:14px}
+</style>
+<div class="wrap">
+  <div class="top"><div><h2>Color album</h2><p class="sub">Every color you roll lands on a real color name. Collect them all, from daily and practice rolls.</p></div><div class="prog"><b id="aCount">0</b> <span>/ <span id="aTotal">4,979</span> found</span></div></div>
+  <div class="pbar"><i id="aBar"></i></div>
+  <div class="filters" id="aFilters"></div>
+  <div class="agrid" id="aGrid"></div>
+  <div id="aEmpty" class="dim">Nothing here yet. Roll to find your first color.</div>
+  <button id="aMore" hidden>Show more</button>
+</div></section>
+
+<section class="hist"><style>
+.hist{padding:32px 0}
+.hist h2,.how h2{font-size:24px;margin-bottom:16px}
+.chips{display:flex;gap:12px;overflow-x:auto;padding:6px 4px 12px}
+.chip{flex:none;width:96px;border-radius:14px;overflow:hidden;background:var(--glass);border:1px solid var(--edge);transition:transform .2s}
+.chip:hover{transform:translateY(-4px) rotate(-2deg)}
+.chip .c{height:72px;display:grid;place-items:end start;padding:0 0 4px 8px;font:900 20px var(--disp)}
+.chip .t{padding:6px 8px 8px;font-size:12px;line-height:1.35}
+</style>
+<div class="wrap"><h2>Daily history</h2><div class="chips" id="chips"></div><div id="noHist" class="dim">Your daily colors collect here. Come back tomorrow for another roll.</div></div></section>
+
+<section class="how"><style>
+.how{padding:32px 0 40px}
+.how ol{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media(max-width:780px){.how ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:440px){.how ol{grid-template-columns:minmax(0,1fr)}}
+.how li{background:var(--glass);border:1px solid var(--edge);border-radius:18px;padding:16px;font-size:15px;color:#D9D5EE}
+.how li i{display:block;font:900 26px var(--disp);font-style:normal;color:var(--ink);margin-bottom:6px}
+.how li b{display:block;color:var(--ink)}
+.how p{max-width:72ch;font-size:14px;margin-top:18px}
+.tiers{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.tiers span{border-radius:999px;padding:3px 12px;font-size:13px;font-weight:800;color:#111}
+</style>
+<div class="wrap"><h2>How to play</h2>
+<ol>
+  <li><i>01</i><b>Deal six chips.</b>Everyone gets the same six each day: half wild hex codes from all 16.7 million colors, half from <span id="nCount">350+</span> named shades.</li>
+  <li><i>02</i><b>Flip them.</b>The inked digit is the one you keep: digit 1 from chip 1, digit 2 from chip 2, and so on.</li>
+  <li><i>03</i><b>Your color drops.</b>The six kept digits make a brand new hex code, named after its closest real color.</li>
+  <li><i>04</i><b>Get graded.</b>Rainbow match 30%, looks 30%, importance 20%, luck 20%. Higher scores pull rarer tiers.</li>
+</ol>
+<div class="tiers"><span style="background:#9AA0A6">Common · 1 in 3</span><span style="background:#3DDC84">Uncommon · 1 in 3</span><span style="background:#4DA3FF">Rare · 1 in 5</span><span style="background:#B26BFF">Epic · 1 in 14</span><span style="background:#FFC83D">Legendary · 1 in 30</span><span style="background:linear-gradient(90deg,#FF3D7F,#FFB800,#00E09E,#00C2FF,#B26BFF)">Mythic · 1 in 120</span></div>
+<p class="dim" style="margin-top:12px">Pity: every daily roll without an Epic or better adds +1 to your next daily score, up to +10, until you pull one. The LUCKY locker code triples your luck stat for one roll.</p>
+<p class="dim">Practice rolls are unlimited but don't count toward your collection or streak. Real color names come from the open-source <a href="https://github.com/meodai/color-names" target="_blank" rel="noopener" style="color:inherit">color-names</a> list by David Aerne, the same list behind color.pizza.</p>
+</div></section>
+
+<footer class="locker"><style>
+.locker{padding:16px 0 30px}
+.locker .wrap{display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+#lockerBtn{font-size:14px;min-height:42px}
+#lockerPanel{width:min(100%,380px);background:rgba(20,17,31,.9);border:1px solid var(--edge);border-radius:18px;padding:16px;backdrop-filter:blur(10px)}
+#lockerPanel h3{font-size:18px;margin-bottom:6px}
+#lockerPanel form{display:flex;gap:8px;margin-top:10px}
+#lockerInput{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--edge);background:rgba(0,0,0,.35);color:var(--ink);font:800 16px Inter,sans-serif;padding:0 12px;text-transform:uppercase;letter-spacing:.08em}
+#lockerMsg{min-height:1.5em;margin-top:8px;font-weight:600;font-size:14px}
+#lockerMsg.ok{color:#3DDC84}#lockerMsg.bad{color:var(--hot)}
+</style>
+<div class="wrap">
+  <div id="lockerPanel" hidden>
+    <h3>Locker codes</h3>
+    <div class="dim" style="font-size:14px">Got a code? Redeem it for a boost on your next roll.</div>
+    <form id="lockerForm" autocomplete="off"><input id="lockerInput" aria-label="Locker code" placeholder="Enter code" maxlength="20" spellcheck="false"><button type="submit">Redeem</button></form>
+    <div id="lockerMsg" role="status"></div>
+  </div>
+  <button id="lockerBtn" aria-expanded="false" aria-controls="lockerPanel">Locker codes</button>
+</div></footer>
+
+<script>
+{
+const LEGACY=[["Red","#FF0000"],["Lime","#00FF00"],["Blue","#0000FF"],["Yellow","#FFFF00"],["Cyan","#00FFFF"],["Magenta","#FF00FF"],["Black","#000000"],["White","#FFFFFF"],["Orange","#FFA500"],["Purple","#800080"],["Pink","#FFC0CB"],["Gold","#FFD700"],["Crimson","#DC143C"],["Indigo","#4B0082"],["Teal","#008080"],["Lavender","#E6E6FA"],["Cerulean","#007BA7"],["Vermilion","#E34234"],["Chartreuse","#7FFF00"],["Coquelicot","#FF3800"],["Falu Red","#801818"],["Glaucous","#6082B6"],["Wenge","#645452"],["Xanadu","#738678"],["Gamboge","#E49B0F"],["Caput Mortuum","#592720"],["Amaranth","#E52B50"],["Byzantium","#702963"],["Celadon","#ACE1AF"],["Cinnabar","#E44D2E"],["Coral","#FF7F50"],["Mikado Yellow","#FFC40C"],["Mauve","#E0B0FF"],["Periwinkle","#CCCCFF"],["Puce","#CC8899"],["Tiffany Blue","#0ABAB5"],["Klein Blue","#002FA7"],["Atomic Tangerine","#FF9966"],["Heliotrope","#DF73FF"],["Isabelline","#F4F0EC"],["Jasmine","#F8DE7E"],["Jazzberry Jam","#A50B5E"],["Lapis Lazuli","#26619C"],["Malachite","#0BDA51"],["Nyanza","#E9FFDB"],["Orchid","#DA70D6"],["Persimmon","#EC5800"],["Razzmatazz","#E3256B"],["Sinopia","#CB410B"],["Taupe","#483C32"],["Ultramarine","#120A8F"],["Viridian","#40826D"],["Zaffre","#0014A8"],["Aureolin","#FDEE00"],["Bittersweet","#FE6F5E"],["Burnt Sienna","#E97451"],["Cornflower","#6495ED"],["Electric Indigo","#6F00FF"],["Feldgrau","#4D5D53"],["Gunmetal","#2A3439"],["Licorice","#1A1110"],["Mint","#3EB489"],["Olivine","#9AB973"],["Pumpkin","#FF7518"],["Rose Quartz","#F7CAC9"],["Sage","#BCB88A"],["Vanilla","#F3E5AB"],["Wisteria","#C9A0DC"],["Emerald","#50C878"],["Saffron","#F4C430"],["Fandango","#B53389"],["Smalt","#003399"],["Verdigris","#43B3AE"],["Eggplant","#614051"],["Cyclamen","#F56FA1"],["Arylide Yellow","#E9D66B"],["Sepia","#704214"],["Celeste","#B2FFFF"]];
+const CLASSIC="Alice Blue:F0F8FF|Antique White:FAEBD7|Aqua:00FFFF|Aquamarine:7FFFD4|Azure:F0FFFF|Beige:F5F5DC|Bisque:FFE4C4|Black:000000|Blanched Almond:FFEBCD|Blue:0000FF|Blue Violet:8A2BE2|Brown:A52A2A|Burlywood:DEB887|Cadet Blue:5F9EA0|Chartreuse:7FFF00|Chocolate:D2691E|Coral:FF7F50|Cornflower Blue:6495ED|Cornsilk:FFF8DC|Crimson:DC143C|Dark Blue:00008B|Dark Cyan:008B8B|Dark Goldenrod:B8860B|Dark Gray:A9A9A9|Dark Green:006400|Dark Khaki:BDB76B|Dark Magenta:8B008B|Dark Olive Green:556B2F|Dark Orange:FF8C00|Dark Orchid:9932CC|Dark Red:8B0000|Dark Salmon:E9967A|Dark Sea Green:8FBC8F|Dark Slate Blue:483D8B|Dark Slate Gray:2F4F4F|Dark Turquoise:00CED1|Dark Violet:9400D3|Deep Pink:FF1493|Deep Sky Blue:00BFFF|Dim Gray:696969|Dodger Blue:1E90FF|Firebrick:B22222|Floral White:FFFAF0|Forest Green:228B22|Fuchsia:FF00FF|Gainsboro:DCDCDC|Ghost White:F8F8FF|Gold:FFD700|Goldenrod:DAA520|Gray:808080|Green:008000|Green Yellow:ADFF2F|Honeydew:F0FFF0|Hot Pink:FF69B4|Indian Red:CD5C5C|Indigo:4B0082|Ivory:FFFFF0|Khaki:F0E68C|Lavender:E6E6FA|Lavender Blush:FFF0F5|Lawn Green:7CFC00|Lemon Chiffon:FFFACD|Light Blue:ADD8E6|Light Coral:F08080|Light Cyan:E0FFFF|Light Goldenrod:FAFAD2|Light Gray:D3D3D3|Light Green:90EE90|Light Pink:FFB6C1|Light Salmon:FFA07A|Light Sea Green:20B2AA|Light Sky Blue:87CEFA|Light Slate Gray:778899|Light Steel Blue:B0C4DE|Light Yellow:FFFFE0|Lime:00FF00|Lime Green:32CD32|Linen:FAF0E6|Maroon:800000|Medium Aquamarine:66CDAA|Medium Blue:0000CD|Medium Orchid:BA55D3|Medium Purple:9370DB|Medium Sea Green:3CB371|Medium Slate Blue:7B68EE|Medium Spring Green:00FA9A|Medium Turquoise:48D1CC|Medium Violet Red:C71585|Midnight Blue:191970|Mint Cream:F5FFFA|Misty Rose:FFE4E1|Moccasin:FFE4B5|Navajo White:FFDEAD|Navy:000080|Old Lace:FDF5E6|Olive:808000|Olive Drab:6B8E23|Orange:FFA500|Orange Red:FF4500|Orchid:DA70D6|Pale Goldenrod:EEE8AA|Pale Green:98FB98|Pale Turquoise:AFEEEE|Pale Violet Red:DB7093|Papaya Whip:FFEFD5|Peach Puff:FFDAB9|Peru:CD853F|Pink:FFC0CB|Plum:DDA0DD|Powder Blue:B0E0E6|Purple:800080|Rebecca Purple:663399|Red:FF0000|Rosy Brown:BC8F8F|Royal Blue:4169E1|Saddle Brown:8B4513|Salmon:FA8072|Sandy Brown:F4A460|Sea Green:2E8B57|Seashell:FFF5EE|Sienna:A0522D|Silver:C0C0C0|Sky Blue:87CEEB|Slate Blue:6A5ACD|Slate Gray:708090|Snow:FFFAFA|Spring Green:00FF7F|Steel Blue:4682B4|Tan:D2B48C|Teal:008080|Thistle:D8BFD8|Tomato:FF6347|Turquoise:40E0D0|Violet:EE82EE|Wheat:F5DEB3|White:FFFFFF|White Smoke:F5F5F5|Yellow:FFFF00|Yellow Green:9ACD32";
+const NICHE="Cerulean:007BA7|Vermilion:E34234|Coquelicot:FF3800|Falu Red:801818|Glaucous:6082B6|Wenge:645452|Xanadu:738678|Gamboge:E49B0F|Caput Mortuum:592720|Amaranth:E52B50|Byzantium:702963|Celadon:ACE1AF|Cinnabar:E44D2E|Mikado Yellow:FFC40C|Mauve:E0B0FF|Periwinkle:CCCCFF|Puce:CC8899|Tiffany Blue:0ABAB5|Klein Blue:002FA7|Atomic Tangerine:FF9966|Heliotrope:DF73FF|Isabelline:F4F0EC|Jasmine:F8DE7E|Jazzberry Jam:A50B5E|Lapis Lazuli:26619C|Malachite:0BDA51|Nyanza:E9FFDB|Persimmon:EC5800|Razzmatazz:E3256B|Sinopia:CB410B|Taupe:483C32|Ultramarine:120A8F|Viridian:40826D|Zaffre:0014A8|Aureolin:FDEE00|Bittersweet:FE6F5E|Burnt Sienna:E97451|Electric Indigo:6F00FF|Feldgrau:4D5D53|Gunmetal:2A3439|Licorice:1A1110|Mint:3EB489|Olivine:9AB973|Pumpkin:FF7518|Rose Quartz:F7CAC9|Sage:BCB88A|Vanilla:F3E5AB|Wisteria:C9A0DC|Emerald:50C878|Saffron:F4C430|Fandango:B53389|Smalt:003399|Verdigris:43B3AE|Eggplant:614051|Cyclamen:F56FA1|Arylide Yellow:E9D66B|Sepia:704214|Celeste:B2FFFF|Alizarin:E32636|Amber:FFBF00|Apricot:FBCEB1|Asparagus:87A96B|Azure Blue:007FFF|Baby Blue:89CFF0|Bistre:3D2B1F|Bole:79443B|Bondi Blue:0095B6|Brandeis Blue:0070FF|Buff:F0DC82|Burgundy:800020|Burnt Umber:8A3324|Cambridge Blue:A3C1AD|Cardinal:C41E3A|Carmine:960018|Carnation Pink:FFA6C9|Carrot Orange:ED9121|Cerise:DE3163|Champagne:F7E7CE|Charcoal:36454F|Cherry Blossom:FFB7C5|Chestnut:954535|Cobalt Blue:0047AB|Coffee:6F4E37|Copper:B87333|Cordovan:893F45|Cosmic Latte:FFF8E7|Cream:FFFDD0|Dandelion:F0E130|Denim:1560BD|Desert Sand:EDC9AF|Ecru:C2B280|Eggshell:F0EAD6|Eminence:6C3082|Fallow:C19A6B|Fawn:E5AA70|Fern Green:4F7942|Field Drab:6C541E|Flame:E25822|Flax:EEDC82|Folly:FF004F|French Rose:F64A8A|Fulvous:E48400|Ginger:B06500|Glitter:E6E8FA|Grullo:A99A86|Harlequin:3FFF00|Hunter Green:355E3B|Iceberg:71A6D2|Icterine:FCF75E|Inchworm:B2EC5D|Jade:00A86B|Jet:343434|Jonquil:F4CA16|Kelly Green:4CBB17|Languid Lavender:D6CADD|Lava:CF1020|Lemon:FFF700|Liberty:545AA7|Lilac:C8A2C8|Lust:E62020|Magenta Haze:9F4576|Magnolia:F8F4FF|Mahogany:C04000|Maize:FBEC5D|Mantis:74C365|Marigold:EAA221|Maya Blue:73C2FB|Mindaro:E3F988|Moonstone:3AA8C1|Moss Green:8A9A5B|Mulberry:C54B8C|Mustard:FFDB58|Myrtle Green:317873|Ochre:CC7722|Old Rose:C08081|Onyx:353839|Orange Peel:FF9F00|Oxblood:4A0000|Oxford Blue:002147|Pastel Pink:DEA5A4|Peach:FFE5B4|Pear:D1E231|Pearl:EAE0C8|Peridot:E6E200|Persian Blue:1C39BB|Persian Green:00A693|Persian Red:CC3333|Phlox:DF00FF|Pine Green:01796F|Pistachio:93C572|Platinum:E5E4E2|Prussian Blue:003153|Raspberry:E30B5C|Raw Umber:826644|Redwood:A45A52|Rose:FF007F|Rosewood:65000B|Rosso Corsa:D40000|Ruby:E0115F|Rufous:A81C07|Russet:80461B|Rust:B7410E|Sandstorm:ECD540|Sangria:92000A|Sapphire:0F52BA|Scarlet:FF2400|Seal Brown:59260B|Shamrock Green:009E60|Shocking Pink:FC0FC0|Skobeloff:007474|Spring Bud:A7FC00|Steel Teal:5F8A8B|Straw:E4D96F|Sunglow:FFCC33|Tangerine:F28500|Tawny:CD5700|Tea Green:D0F0C0|Terra Cotta:E2725B|Thulian Pink:DE6FA1|Timberwolf:DBD7D2|Tuscan Red:7C4848|Tyrian Purple:66023C|Umber:635147|Unmellow Yellow:FFFF66|Vegas Gold:C5B358|Vivid Cerise:DA1D81|Wild Strawberry:FF43A4|Wine:722F37|Xanthic:EEED09|Yale Blue:0F4D92|Zomp:39A78E|Sky Magenta:CF71AF|Mughal Green:306030|Kobe:882D17|Kobi:E79FC4|Keppel:3AB09E|Coyote Brown:81613C|Bazaar:98777B|Glossy Grape:AB92B3|Purpureus:9A4EAE|Sunset Orange:FD5E53|Eerie Black:1B1B1B|Raisin Black:242124|Davy's Grey:555555|Battleship Grey:848482|Cadet Grey:91A3B0|Payne's Grey:536878|Outer Space:414A4C|Nickel:727472|Aero:7CB9E8|Arctic Lime:D0FF14|Bleu de France:318CE7|Blush:DE5D83|Brass:B5A642|Bubbles:E7FEFF|Byzantine:BD33A4|Canary:FFFF99|Caribbean Green:00CC99";
+const parse=(s,kind)=>s.split('|').map(x=>{const[n,h]=x.split(':');return[n,'#'+h,kind]});
+const NAMED=[...new Map([...parse(CLASSIC,'Classic'),...parse(NICHE,'Niche')].map(e=>[e[0],e])).values()];
+const NICHE_L=NAMED.filter(e=>e[2]==='Niche'),CLASSIC_L=NAMED.filter(e=>e[2]==='Classic');
+const WORDS=["C0FFEE","BADA55","FACADE","DECADE","DEFACE","BEADED","ACCEDE","EFFACE","BAFFED","DABBED","C0C0A5","DEC0DE","5EA5ED","B00B00","FADED0","ACE"];
+const RAINBOW=[["Red",0,"#e8232b"],["Orange",30,"#ff8a1f"],["Yellow",56,"#ffd60a"],["Green",120,"#2fbf4a"],["Blue",215,"#1f6fff"],["Indigo",250,"#4b2bd1"],["Violet",280,"#9b3bdc"]];
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const dayStr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>dayStr(new Date());
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const gq=q=>'https://www.google.com/search?q='+encodeURIComponent(q);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function seedHash(s){let h=1779033703^s.length;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19}h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return(h^h>>>16)>>>0}
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const wild=r=>({hex:Math.floor(r()*16777216).toString(16).padStart(6,'0').toUpperCase(),name:null,kind:'Wild'});
+function rollColors(seed){
+  const out=[];
+  // rolls up to 2026-12-16 keep the original 78-color list so saved days stay the same
+  if(/^\d{4}-\d\d-\d\d$/.test(seed)&&seed<='2026-12-16'){const r=mulberry(seedHash('hexroll:'+seed));for(let i=0;i<6;i++){if(r()<.5){const[n,h]=LEGACY[Math.floor(r()*LEGACY.length)];out.push({hex:h.slice(1),name:n,kind:'Niche'})}else out.push(wild(r))}return out}
+  const r=mulberry(seedHash('hexroll2:'+seed));
+  for(let i=0;i<6;i++){const p=r();if(p<.5)out.push(wild(r));else{const L=p<.85?NICHE_L:CLASSIC_L;const[n,h,k]=L[Math.floor(r()*L.length)];out.push({hex:h.slice(1),name:n,kind:k})}}
+  return out}
+const finalOf=cs=>cs.map((c,i)=>c.hex[i]).join('');
+
+const rgb=h=>[0,2,4].map(i=>parseInt(h.substr(i,2),16));
+function hsl(h){const[r,g,b]=rgb(h).map(v=>v/255);const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn;let hu=0,s=0;if(d){s=d/(1-Math.abs(2*l-1));hu=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;hu*=60;if(hu<0)hu+=360}return[hu,s,l]}
+function dist(a,b){const rm=(a[0]+b[0])/2,dr=a[0]-b[0],dg=a[1]-b[1],db=a[2]-b[2];return Math.sqrt((2+rm/256)*dr*dr+4*dg*dg+(2+(255-rm)/256)*db*db)}
+const textOn=h=>{const[r,g,b]=rgb(h);return(r*299+g*587+b*114)/1000>150?'#18181B':'#ffffff'};
+function nearestName(h){const c=rgb(h);let n=null,d=1e9;for(const[nm,x]of NAMED){const e=dist(c,rgb(x.slice(1)));if(e<d){d=e;n=nm}}return[n,d]}
+
+// score curve, tuned by simulating 60,000 rolls so tiers land near: Common 35%, Uncommon 30%, Rare 25%, Epic 7%, Legendary 2-3%, Mythic ~1%
+const CURVE=[[0,0],[49,50],[58,65],[65,78],[69,88],[73,95],[88,100],[200,100]];
+function curve(x){for(let i=1;i<CURVE.length;i++){const[a,A]=CURVE[i-1],[b,B]=CURVE[i];if(x<=b)return Math.round(A+(B-A)*(x-a)/(b-a))}return 100}
+function grade(hex,mult=1,pity=0){
+  const[h,s,l]=hsl(hex);const chroma=s*(1-Math.abs(2*l-1));const neutral=chroma<.12;
+  let rb=0,bd=999;RAINBOW.forEach((c,i)=>{let d=Math.abs(h-c[1]);d=Math.min(d,360-d);if(d<bd){bd=d;rb=i}});
+  const rainbow=neutral?Math.round(chroma*150):Math.round(clamp(1-bd/35)*55+chroma*45);
+  const[near,nd]=nearestName(hex);
+  const importance=Math.round(clamp(1-nd/140)*100);
+  const looks=Math.round(clamp(1-Math.abs(s-.68)*.9-Math.abs(l-.52)*1.6)*100);
+  const ch=hex.split(''),distinct=new Set(ch).size,notes=[];let luck=8+(6-distinct)*12;
+  if(distinct===1){luck+=60;notes.push(['Six of a kind',1])}
+  else if(hex[0]===hex[1]&&hex[2]===hex[3]&&hex[4]===hex[5]){luck+=25;notes.push(['Twin pairs: short form #'+hex[0]+hex[2]+hex[4],1])}
+  if(distinct>1&&hex===[...hex].reverse().join('')){luck+=20;notes.push(['Palindrome',1])}
+  if(/(.)\1\1/.test(hex)){luck+=8;notes.push(['Triple digit',1])}
+  if(/^[A-F]+$/.test(hex)){luck+=15;notes.push(['All letters',1])}
+  if(/^\d+$/.test(hex)){luck+=10;notes.push(['All numbers',1])}
+  const seq='0123456789ABCDEF';for(let i=0;i<=2;i++){const p=hex.substr(i,4);if(seq.includes(p)||[...seq].reverse().join('').includes(p)){luck+=15;notes.push(['Straight: '+p,1]);break}}
+  const w=WORDS.find(x=>hex.includes(x));if(w){luck+=35;notes.push(['Hex word: '+w,1])}
+  if(mult>1){luck*=mult;notes.unshift(['Locker code LUCKY: '+mult+'x luck',1])}
+  luck=Math.min(100,luck);
+  if(neutral)notes.push([l<.2?'Basically black':l>.85?'Basically white':'Grayscale zone',0]);
+  if(importance>=85)notes.push(['Near-perfect '+near,0]);
+  if(looks>=85)notes.push(['Easy on the eyes',0]);
+  if(chroma>.85)notes.push(['Max saturation',0]);
+  if(pity>0)notes.unshift(['Pity bonus +'+pity,1]);
+  const raw=Math.round(.3*rainbow+.3*looks+.2*importance+.2*luck)+pity,total=curve(raw);
+  const g=total>=95?'S+':total>=88?'S':total>=78?'A':total>=65?'B':total>=50?'C':total>=35?'D':'F';
+  const rar=total>=95?'Mythic':total>=88?'Legendary':total>=78?'Epic':total>=65?'Rare':total>=50?'Uncommon':'Common';
+  return{rainbow,importance,looks,luck,total,g,rar,rb,neutral,near,nd,notes,h,s,l}
+}
+
+let days={};try{days=JSON.parse(localStorage.getItem('hexroll.days')||'{}')||{}}catch(e){}
+const saveDays=()=>{try{localStorage.setItem('hexroll.days',JSON.stringify(days))}catch(e){}};
+
+let S,cs,anim=null;
+let luckyDays={};try{luckyDays=JSON.parse(localStorage.getItem('hexroll.lucky')||'{}')||{}}catch(e){}
+let boost=false;try{boost=localStorage.getItem('hexroll.boost')==='1'}catch(e){}
+const saveBoost=()=>{try{localStorage.setItem('hexroll.boost',boost?'1':'0');localStorage.setItem('hexroll.lucky',JSON.stringify(luckyDays))}catch(e){}};
+const seedOf=()=>S.seed+(S.sub||'');
+let pityDays={};try{pityDays=JSON.parse(localStorage.getItem('hexroll.pity')||'{}')||{}}catch(e){}
+const savePity=()=>{try{localStorage.setItem('hexroll.pity',JSON.stringify(pityDays))}catch(e){}};
+const EPIC=['Epic','Legendary','Mythic'];
+function gradeDay(k){return grade(days[k].toUpperCase(),luckyDays[k]?3:1,pityDays[k]||0)}
+function dryDays(before){let n=0;for(const k of Object.keys(days).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&k<before).sort().reverse()){if(EPIC.includes(gradeDay(k).rar))break;n++}return n}
+const G=hex=>grade(hex,S.lucky?3:1,S.mode==='daily'?(pityDays[S.seed]||0):0);
+function freshDaily(){const t=today();const done=!!days[t];return{mode:'daily',seed:t,rolled:done,rev:Array(6).fill(done),sub:(luckyDays[t]&&luckyDays[t]!=='x')?luckyDays[t]:'',lucky:!!luckyDays[t]}}
+
+function renderCards(opt={}){
+  $('cards').innerHTML=cs.map((c,i)=>{
+    const open=S.rolled&&S.rev[i],cls=['card',S.rolled?(open?'open':'ready'):'idle',opt.deal?'deal':'',opt.just&&opt.just.includes(i)?'justopen':''].filter(Boolean).join(' ');
+    const sty=`--glow:#${c.hex};${opt.deal?`animation-delay:${i*110}ms;`:''}`;
+    const back=`<div class="face back"><b>${i+1}</b><small>${S.rolled?'Tap to flip':'Chip '+(i+1)}</small></div>`;
+    if(!open)return`<div class="${cls}" ${S.rolled?`data-i="${i}" tabindex="0" role="button" aria-label="Chip ${i+1}, tap to flip"`:''} style="${sty}"><div class="in">${back}</div></div>`;
+    const code=`<button class="cp code" data-copy="#${c.hex}" title="Copy #${c.hex}" aria-label="Copy #${c.hex}">#${[...c.hex].map((x,j)=>j===i?`<b>${x}</b>`:x).join('')}</button>`;
+    const nm=c.name?`<a class="nm" href="${gq(c.name)}" target="_blank" rel="noopener" title="Google ${esc(c.name)}">${esc(c.name)}</a>`:'';
+    return`<div class="${cls}" data-i="${i}" style="${sty}"><div class="in">${back}<div class="face front"><div class="sw" style="background:#${c.hex}"></div><div class="lab"><span class="no">No. ${i+1}</span><span class="kind ${c.kind.toLowerCase()}">${c.kind}</span>${code}${nm}</div></div></div></div>`}).join('');
+  paintAura();
+}
+function paintAura(){const bl=[...document.querySelectorAll('#aura i')];if(!S.rolled)return;cs.forEach((c,i)=>{if(bl[i])bl[i].style.background='#'+c.hex})}
+function updateControls(){
+  const daily=S.mode==='daily';const n=S.rev.filter(Boolean).length;
+  $('modeLabel').textContent=(daily?"Today's roll":'Practice roll')+(S.lucky?' · Lucky':'');
+  $('modeLabel').className=daily?'':'practice';
+  $('sub').textContent=daily?'Same six colors for everyone today.':'Not saved. Roll as much as you like.';
+  $('rollBtn').disabled=!!anim||(daily&&S.rolled)||(!daily&&S.rolled&&n<6);
+  $('rollBtn').textContent=daily?(S.rolled?'Rolled today':'Roll'):(S.rolled?'Roll again':'Roll');
+  $('revealBtn').hidden=!S.rolled||n===6||!!anim;
+  $('practiceBtn').hidden=!daily;$('backBtn').hidden=daily;
+  $('hint').textContent=anim?(S.lucky?'Rolling with luck on your side...':'Rolling...'):!S.rolled?(boost?'Lucky boost loaded: this roll gets 3x luck':''):n<6?`${6-n} code${6-n>1?'s':''} left to find`:boost?(daily?'Lucky boost loaded: use it on a practice roll or tomorrow':'Lucky boost loaded for your next roll'):'';
+  $('hint').style.color=boost&&!anim?'var(--acc)':'';
+}
+function snap(){window.claude?.hot?.snapshot?.(()=>S)}
+
+function doRoll(){
+  if(anim)return;
+  if(S.mode==='practice'&&S.rolled)S={mode:'practice',seed:'p'+Math.random().toString(36).slice(2),rolled:false,rev:Array(6).fill(false)};
+  S.sub='';S.lucky=false;
+  if(boost){S.lucky=true;boost=false;saveBoost()}
+  cs=rollColors(seedOf());S.rolled=true;S.rev=Array(6).fill(false);
+  $('combine').hidden=true;$('report').hidden=true;
+  if(S.mode==='daily'){pityDays[S.seed]=Math.min(10,dryDays(S.seed));savePity();days[S.seed]=finalOf(cs);if(S.lucky){luckyDays[S.seed]=S.sub||'x';saveBoost()}saveDays();renderStreak();}
+  renderCards({deal:true});
+  anim=setTimeout(()=>{anim=null;updateControls();snap()},calm.matches?0:550+5*110);
+  updateControls();snap();
+}
+function reveal(i){if(!S.rolled||S.rev[i]||anim)return;S.rev[i]=true;renderCards({just:[i]});sparkAt(document.querySelector(`.card[data-i="${i}"]`),'#'+cs[i].hex,18);updateControls();snap();if(S.rev.every(Boolean))setTimeout(()=>combine(false),650)}
+function combine(instant){
+  const hex=finalOf(cs);$('combine').hidden=false;
+  const fill=(d,c,i)=>{d.textContent=c.hex[i];d.style.background='#'+c.hex;d.style.borderColor='#'+c.hex;d.style.color=textOn(c.hex);d.style.boxShadow=`0 0 24px -2px #${c.hex}`;d.classList.add('on')};
+  $('digits').innerHTML=cs.map(()=>'<div class="dg"></div>').join('');
+  const dgs=[...document.querySelectorAll('.dg')];
+  if(instant||calm.matches){dgs.forEach((d,i)=>fill(d,cs[i],i));showReport(hex,true);if(!instant)lootReveal(hex);return}
+  setTimeout(()=>$('combine').scrollIntoView({behavior:'smooth',block:'center'}),100);
+  dgs.forEach((d,i)=>setTimeout(()=>{fill(d,cs[i],i);sparkAt(d,'#'+cs[i].hex,10)},400+i*280));
+  setTimeout(()=>{showReport(hex,true);lootReveal(hex)},400+6*280+350);
+}
+// --- effects: confetti, sparks, loot drop ---
+const RC={Common:'#9AA0A6',Uncommon:'#3DDC84',Rare:'#4DA3FF',Epic:'#B26BFF',Legendary:'#FFC83D',Mythic:'#FF3D7F'};
+const cvs=$('fx'),ctx=cvs.getContext('2d');let parts=[],fxRun=false;
+function fxSize(){const d=devicePixelRatio||1;cvs.width=innerWidth*d;cvs.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',fxSize);fxSize();
+function fxLoop(){ctx.clearRect(0,0,innerWidth,innerHeight);parts=parts.filter(p=>p.life>0);
+  for(const p of parts){p.vy+=p.g;p.vx*=.99;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;p.life--;ctx.save();ctx.globalAlpha=Math.min(1,p.life/30);ctx.translate(p.x,p.y);ctx.rotate(p.r);ctx.fillStyle=p.c;
+    if(p.s==='dot'){ctx.beginPath();ctx.arc(0,0,p.w/2,0,7);ctx.fill()}else ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);ctx.restore()}
+  if(parts.length)requestAnimationFrame(fxLoop);else{fxRun=false;ctx.clearRect(0,0,innerWidth,innerHeight)}}
+function emit(ps){if(calm.matches)return;parts.push(...ps);if(!fxRun){fxRun=true;requestAnimationFrame(fxLoop)}}
+function sparkAt(el,c,n){if(!el)return;const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  emit(Array.from({length:n},()=>{const a=Math.random()*6.28,s=2+Math.random()*4;return{x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1,g:.12,r:0,vr:0,w:3+Math.random()*4,h:0,c:Math.random()<.3?'#fff':c,s:'dot',life:30+Math.random()*25}}))}
+function confetti(cols,n=160){const W=innerWidth;
+  emit(Array.from({length:n},(_,k)=>{const side=k%2,x=side?W*.15:W*.85,a=(side?-1:1)*(.3+Math.random()*.9)-Math.PI/2+(side?0:0);
+    const s=8+Math.random()*9;return{x,y:innerHeight*.75,vx:(side?1:-1)*Math.abs(Math.cos(a))*s*.8,vy:-Math.abs(Math.sin(a))*s-4,g:.22,r:Math.random()*6,vr:(Math.random()-.5)*.3,w:7+Math.random()*7,h:4+Math.random()*6,c:cols[k%cols.length],s:Math.random()<.2?'dot':'rect',life:110+Math.random()*60}}))}
+let lootT=null,lastNew=null;
+async function lootReveal(hex){
+  const r=G(hex),L=$('loot'),rc=RC[r.rar];
+  L.style.setProperty('--rc',rc+'55');L.style.setProperty('--rc2',r.rar==='Mythic'?'#fff':rc);
+  await realReady;const rn=realName(hex);
+  $('lootc').style.setProperty('--lc','#'+hex);
+  $('lootc').innerHTML=`<div class="orb" style="background:#${hex}"></div><div class="lg">${r.g}</div><div class="lr">${r.rar}</div><div class="lh">#${hex}</div><div class="ln">${esc(rn.name)} · ${rn.match}% match</div>${lastNew===rn.name?'<div class="lnew">NEW in your album!</div>':''}<div class="tap">Tap anywhere to continue</div>`;
+  L.classList.remove('out');L.hidden=false;
+  const cols=['#'+hex,...cs.map(c=>'#'+c.hex),'#fff',rc];
+  setTimeout(()=>confetti(cols,r.total>=85?260:r.total>=63?170:110),350);
+  if(r.total>=85)setTimeout(()=>confetti(cols,160),1300);
+  clearTimeout(lootT);lootT=setTimeout(closeLoot,calm.matches?1800:4200);
+}
+function closeLoot(){const L=$('loot');if(L.hidden)return;clearTimeout(lootT);L.classList.add('out');setTimeout(()=>{L.hidden=true;$('report').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'start'})},420)}
+$('loot').addEventListener('click',closeLoot);
+addEventListener('keydown',e=>{if(e.key==='Escape')closeLoot()});
+function countUp(el,to){if(calm.matches){el.textContent=to;return}const t0=performance.now();const step=t=>{const k=Math.min(1,(t-t0)/900);el.textContent=Math.round(to*(1-(1-k)**3));if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+// --- real color names (open-source color-names list, same data as color.pizza) ---
+const lab=h=>{const f=v=>{v/=255;return v>.04045?((v+.055)/1.055)**2.4:v/12.92};const[r,g,b]=rgb(h).map(f);
+  let x=(r*.4124+g*.3576+b*.1805)/.95047,y=r*.2126+g*.7152+b*.0722,z=(r*.0193+g*.1192+b*.9505)/1.08883;
+  const k=v=>v>.008856?Math.cbrt(v):7.787*v+16/116;x=k(x);y=k(y);z=k(z);return[116*y-16,500*(x-y),200*(y-z)]};
+let REAL=null;
+const realReady=fetch('colornames.json').then(r=>r.ok?r.json():Promise.reject()).then(a=>{REAL=a.map(([n,h])=>[n,h,lab(h)]);return REAL}).catch(()=>{REAL=NAMED.map(([n,h])=>[n,h.slice(1),lab(h.slice(1))]);return REAL});
+function realName(hex){const L=lab(hex);let best=null,bd=1e9;for(const e of REAL){const d=Math.hypot(L[0]-e[2][0],L[1]-e[2][1],L[2]-e[2][2]);if(d<bd){bd=d;best=e}}
+  return{name:best[0],hex:best[1],distance:bd,match:Math.max(0,Math.round(100-bd*2.2))}}
+function tagline(hex){const[h,s,l]=hsl(hex),c=s*(1-Math.abs(2*l-1));
+  if(c<.1)return l<.12?'A near-black, the color of a moonless night.':l>.9?'An almost-white, quiet as fresh paper.':`A ${l<.4?'dark':l>.7?'pale':'mid'} gray with a ${h<70||h>300?'warm':'cool'} undertone.`;
+  const F=[['red',0],['orange',30],['yellow',55],['green',120],['teal',175],['blue',215],['purple',275],['pink',330]];
+  const d=x=>{const v=Math.abs(h-x)%360;return Math.min(v,360-v)};const[a,b]=[...F].sort((p,q)=>d(p[1])-d(q[1]));
+  const tone=l<.22?'deep':l<.38?'dark':l>.82?'pale':l>.66?'light':c>.75?'vivid':c<.3?'dusty':'rich';
+  const temp=(h<75||h>300)?'warm':(h>165&&h<285)?'cool':'fresh';
+  return `A ${tone}, ${temp} ${a[0]}${d(a[1])>12?`, with a hint of ${b[0]}`:''}.`}
+async function showReport(hex,instant){
+  const r=G(hex);
+  $('bSw').style.background='#'+hex;
+  $('bHex').textContent='#'+hex;
+  $('bName').textContent='…';$('bTag').textContent=tagline(hex);$('bMatch').textContent='';
+  $('bGrade').textContent=r.g;$('bRar').textContent=r.rar;$('bScore').textContent=r.total+' / 100';
+  $('nums').innerHTML=[['Rainbow',r.rainbow],['Looks',r.looks],['Importance',r.importance],['Luck',r.luck]].map(n=>`<div><b data-to="${n[1]}">0</b><span>${n[0]}</span></div>`).join('');document.querySelectorAll('#nums b').forEach(b=>countUp(b,+b.dataset.to));
+  const big=$('big');big.style.setProperty('--rc',RC[r.rar]);big.style.setProperty('--lc','#'+hex+'88');big.classList.toggle('foil',r.total>=75);$('bRar').style.setProperty('--rc',RC[r.rar]);$('bTagR').textContent=r.rar+' · Color of the day';
+  const rows=[['Rainbow',r.rainbow],['Looks',r.looks],['Importance',r.importance],['Luck',r.luck]],mx=Math.max(...rows.map(x=>x[1]));
+  $('bars').innerHTML=rows.map(b=>`<div class="drow${b[1]===mx?' top':''}" style="--c:#${hex}"><span>${b[0]}</span><div class="t"><div class="f" data-w="${Math.max(8,b[1])}" style="${b[1]===mx?'color:'+textOn(hex):''}">${b[1]}</div></div></div>`).join('');
+  $('rainbow').innerHTML=RAINBOW.map((c,i)=>`<div class="${!r.neutral&&i===r.rb?'on':''}" style="background:${c[2]};color:${textOn(c[2].slice(1))}">${c[0].slice(0,3)}</div>`).join('');
+  $('rbNote').textContent=r.neutral?'Too gray to land on the rainbow.':`Lands on ${RAINBOW[r.rb][0]} (hue ${Math.round(r.h)}°).`;
+  $('notes').innerHTML=r.notes.map(n=>`<li class="${n[1]?'lucky':''}">${esc(n[0])}</li>`).join('');
+  $('report').hidden=false;$('copied').textContent='';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelectorAll('.drow .f').forEach(f=>f.style.width=f.dataset.w+'%')));
+  renderHistory();
+  await realReady;const rn=realName(hex);
+  if(addAlbum(rn,r))lastNew=rn.name;renderAlbum();
+  if($('bHex').textContent!=='#'+hex)return;
+  $('bName').textContent=rn.name;
+  $('bMatch').innerHTML=`<span class="m"><i style="width:${rn.match}%"></i></span>${rn.match}% match${rn.hex.toUpperCase()===hex?' · exact!':''}`;
+  $('bMatch').title=`Closest real color: ${rn.name} #${rn.hex}, color distance ${rn.distance.toFixed(1)}`;
+  $('bLinks').innerHTML=`<button class="cp" data-copy="#${hex}">Copy hex</button><a href="${gq(rn.name)}" target="_blank" rel="noopener">Search “${esc(rn.name)}” ↗</a><a href="${gq('#'+hex)}" target="_blank" rel="noopener">Search hex ↗</a>`;
+}
+function renderStreak(){let n=0;const d=new Date();if(!days[dayStr(d)])d.setDate(d.getDate()-1);while(days[dayStr(d)]){n++;d.setDate(d.getDate()-1)}$('streak').textContent=n}
+function renderHistory(){
+  const ks=Object.keys(days).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&/^[0-9A-F]{6}$/i.test(days[k])).sort().reverse().slice(0,30);
+  $('noHist').hidden=ks.length>0;
+  $('chips').innerHTML=ks.map(k=>{const h=days[k].toUpperCase(),g=gradeDay(k);return`<div class="chip"><div class="c" style="background:#${h};color:${textOn(h)==='#ffffff'?'#fff':'#18181B'}">${g.g}</div><div class="t"><span class="mono">#${h}</span><br><span class="dim">${k.slice(5)}</span></div></div>`}).join('');
+}
+function tick(){const n=new Date(),m=new Date(n);m.setHours(24,0,0,0);let s=Math.max(0,Math.floor((m-n)/1000));$('count').textContent=pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60);
+  if(S.mode==='daily'&&S.seed!==today()){S=freshDaily();load()}$('date').textContent=today()}
+
+function load(){
+  cs=rollColors(seedOf());renderCards();updateControls();
+  if(S.rolled&&S.rev.every(Boolean))combine(true);else{$('combine').hidden=true;$('report').hidden=true}
+  renderStreak();renderHistory();snap();
+}
+
+$('rollBtn').addEventListener('click',doRoll);
+$('revealBtn').addEventListener('click',()=>{if(anim)return;const just=S.rev.map((v,i)=>v?-1:i).filter(i=>i>=0);S.rev=Array(6).fill(true);renderCards({just});document.querySelectorAll('.card.justopen .in').forEach((e,k)=>e.style.animationDelay=k*120+'ms');updateControls();snap();setTimeout(()=>combine(false),650+just.length*120)});
+$('practiceBtn').addEventListener('click',()=>{if(anim)return;S={mode:'practice',seed:'p'+Math.random().toString(36).slice(2),rolled:false,rev:Array(6).fill(false)};load()});
+$('backBtn').addEventListener('click',()=>{if(anim)return;S=freshDaily();load()});
+$('cards').addEventListener('click',e=>{const c=e.target.closest('.card[data-i]');if(c)reveal(+c.dataset.i)});
+$('cards').addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const c=e.target.closest('.card[data-i]');if(c){e.preventDefault();reveal(+c.dataset.i)}});
+$('copyBtn').addEventListener('click',()=>{const hex=finalOf(cs),r=G(hex);const txt=`Hex Roll ${S.mode==='daily'?S.seed:'(practice)'}\n#${hex} · Grade ${r.g} · ${r.rar} · ${r.total}/100\nRainbow ${r.rainbow} · Looks ${r.looks} · Importance ${r.importance} · Luck ${r.luck}\nClosest real color: ${REAL?realName(hex).name:r.near}`;
+  navigator.clipboard.writeText(txt).then(()=>$('copied').textContent='Copied!',()=>$('copied').textContent='Copy blocked here, select the hex above instead.')});
+
+// --- effects: spotlight, magnetic buttons, tilt card, scroll reveal ---
+const calm=matchMedia('(prefers-reduced-motion:reduce)'),fine=matchMedia('(hover:hover) and (pointer:fine)');
+const fx=()=>fine.matches&&!calm.matches;
+const spot=$('spot');
+addEventListener('pointermove',e=>{if(!fx())return;spot.style.setProperty('--x',e.clientX+'px');spot.style.setProperty('--y',e.clientY+'px');document.body.classList.add('lit')},{passive:true});
+document.documentElement.addEventListener('pointerleave',()=>document.body.classList.remove('lit'));
+document.addEventListener('pointermove',e=>{if(!fx())return;const b=e.target.closest('button');document.querySelectorAll('button[data-mag]').forEach(x=>{if(x!==b){x.style.setProperty('--mx','0px');x.style.setProperty('--my','0px');delete x.dataset.mag}});
+  if(!b||b.disabled)return;const r=b.getBoundingClientRect(),dx=(e.clientX-r.left-r.width/2)/(r.width/2),dy=(e.clientY-r.top-r.height/2)/(r.height/2);
+  b.dataset.mag=1;b.style.setProperty('--mx',(dx*8).toFixed(1)+'px');b.style.setProperty('--my',(dy*6).toFixed(1)+'px')},{passive:true});
+document.addEventListener('pointerout',e=>{const b=e.target.closest?.('button');if(b&&!b.contains(e.relatedTarget)){b.style.setProperty('--mx','0px');b.style.setProperty('--my','0px');delete b.dataset.mag}});
+const big=$('big');
+big.addEventListener('pointermove',e=>{if(!fx())return;const r=big.getBoundingClientRect(),px=(e.clientX-r.left)/r.width,py=(e.clientY-r.top)/r.height;
+  big.classList.add('tilting');big.style.setProperty('--ry',((px-.5)*18).toFixed(2)+'deg');big.style.setProperty('--rx',((.5-py)*14).toFixed(2)+'deg');
+  big.style.setProperty('--gx',(px*100).toFixed(1)+'%');big.style.setProperty('--gy',(py*100).toFixed(1)+'%')});
+big.addEventListener('pointerleave',()=>{big.classList.remove('tilting');big.style.setProperty('--rx','0deg');big.style.setProperty('--ry','0deg')});
+document.querySelectorAll('.hist .wrap,.how h2,.steps>div,.how p').forEach((el,i)=>{el.classList.add('rv');el.style.transitionDelay=(el.parentElement.classList.contains('steps')?[...el.parentElement.children].indexOf(el)*90:0)+'ms'});
+const rvEls=document.querySelectorAll('.rv');
+if('IntersectionObserver' in window&&!calm.matches){const io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){en.target.classList.add('in');io.unobserve(en.target)}}),{threshold:.12,rootMargin:'0px 0px -40px 0px'});rvEls.forEach(el=>io.observe(el))}
+else rvEls.forEach(el=>el.classList.add('in'));
+
+$('nCount').textContent=NAMED.length;
+// --- color album ---
+let album={},albumRolls={};try{album=JSON.parse(localStorage.getItem('hexroll.album')||'{}')||{};albumRolls=JSON.parse(localStorage.getItem('hexroll.albumRolls')||'{}')||{}}catch(e){}
+const saveAlbum=()=>{try{localStorage.setItem('hexroll.album',JSON.stringify(album));localStorage.setItem('hexroll.albumRolls',JSON.stringify(albumRolls))}catch(e){}};
+const RORD=['Common','Uncommon','Rare','Epic','Legendary','Mythic'];
+let aFilter='All',aShow=36;
+function addAlbum(rn,r){const id=S.mode+':'+seedOf();if(albumRolls[id])return false;albumRolls[id]=1;const e=album[rn.name];
+  album[rn.name]=e?{...e,n:e.n+1,best:RORD.indexOf(r.rar)>RORD.indexOf(e.best)?r.rar:e.best,last:Date.now()}:{h:rn.hex,n:1,best:r.rar,first:today(),last:Date.now()};saveAlbum();return !e}
+function renderAlbum(){
+  const all=Object.entries(album).filter(([n,e])=>e&&/^[0-9A-Fa-f]{6}$/.test(e.h)&&RORD.includes(e.best)),tot=REAL?REAL.length:4979;
+  $('aCount').textContent=all.length;$('aTotal').textContent=tot.toLocaleString();$('aBar').style.width=Math.max(all.length?.6:0,100*all.length/tot)+'%';
+  $('aFilters').innerHTML=['All',...RORD].map(f=>{const n=f==='All'?all.length:all.filter(x=>x[1].best===f).length;return`<button data-f="${f}" aria-pressed="${aFilter===f}">${f} ${n}</button>`}).join('');
+  const list=all.filter(x=>aFilter==='All'||x[1].best===aFilter).sort((a,b)=>b[1].last-a[1].last);
+  $('aEmpty').hidden=list.length>0;$('aMore').hidden=list.length<=aShow;
+  $('aGrid').innerHTML=list.slice(0,aShow).map(([n,e])=>`<div class="ac${n===lastNew?' new':''}"><div class="s" style="background:#${e.h}"></div><span class="r" style="background:${e.best==='Mythic'?'linear-gradient(90deg,#FF3D7F,#FFB800,#00C2FF)':RC[e.best]}">${e.best}</span>${e.n>1?`<span class="x">×${e.n}</span>`:''}<div class="t"><b>${esc(n)}</b>#${e.h.toUpperCase()} · ${e.first.slice(5)}</div></div>`).join('');
+}
+$('aFilters').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;aFilter=b.dataset.f;aShow=36;renderAlbum()});
+$('aMore').addEventListener('click',()=>{aShow+=36;renderAlbum()});
+realReady.then(renderAlbum);renderAlbum();
+$('replayBtn').addEventListener('click',()=>lootReveal(finalOf(cs)));
+$('lockerBtn').addEventListener('click',()=>{const p=$('lockerPanel'),open=p.hidden;p.hidden=!open;$('lockerBtn').setAttribute('aria-expanded',open);if(open){$('lockerInput').focus();p.scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'nearest'})}});
+$('lockerForm').addEventListener('submit',e=>{e.preventDefault();const code=$('lockerInput').value.trim().toUpperCase(),m=$('lockerMsg');let used='';try{used=localStorage.getItem('hexroll.redeemed')||''}catch(_){}
+  const say=(t,c)=>{m.textContent=t;m.className=c};
+  if(!code)return say('Type a code first.','bad');
+  if(code!=='LUCKY')return say('That code doesn\'t open anything.','bad');
+  if(boost)return say('LUCKY is already loaded. Roll to use it.','ok');
+  if(used===today())return say('LUCKY was already used today. Come back tomorrow.','bad');
+  boost=true;saveBoost();try{localStorage.setItem('hexroll.redeemed',today())}catch(_){}
+  $('lockerInput').value='';say('Unlocked! Your next roll gets 3x luck.','ok');updateControls();
+  setTimeout(()=>$('rollBtn').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'center'}),700)});
+document.addEventListener('click',e=>{const b=e.target.closest('.cp');if(!b)return;e.stopPropagation();const v=b.dataset.copy,old=b.innerHTML;
+  const done=t=>{b.textContent=t;b.classList.add('done');setTimeout(()=>{b.innerHTML=old;b.classList.remove('done')},1200)};
+  (navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>done('Copied!'),()=>done(v))},true);
+function start(d){S=d&&d.mode&&Array.isArray(d.rev)?d:freshDaily();if(S.mode==='daily'&&S.seed!==today())S=freshDaily();if(S.mode==='daily'&&days[S.seed])S.rolled=true;if(S.rolled&&!days[S.seed]&&S.mode==='daily')S.rolled=false;load();tick();setInterval(tick,1000)}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body></html>
