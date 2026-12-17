@@ -433,7 +433,7 @@ const saveDays=()=>{try{localStorage.setItem('hexroll.days',JSON.stringify(days)
 let S,cs,anim=null;
 let luckyDays={};try{luckyDays=JSON.parse(localStorage.getItem('hexroll.lucky')||'{}')||{}}catch(e){}
 // boost: '' (none), 'lucky' (3x luck) or 'mythic' (guaranteed Mythic); '1' is the old saved value for lucky
-let boost='';try{const v=localStorage.getItem('hexroll.boost');boost=v==='1'||v==='lucky'?'lucky':v==='mythic'?'mythic':''}catch(e){}
+let boost='';try{const v=localStorage.getItem('hexroll.boost');boost=v==='1'||v==='lucky'?'lucky':v==='mythic'?'mythic':v==='legendary'?'legendary':''}catch(e){}
 let mythicDays={};try{mythicDays=JSON.parse(localStorage.getItem('hexroll.mythic')||'{}')||{}}catch(e){}
 const saveBoost=()=>{try{localStorage.setItem('hexroll.boost',boost||'0');localStorage.setItem('hexroll.lucky',JSON.stringify(luckyDays));localStorage.setItem('hexroll.mythic',JSON.stringify(mythicDays))}catch(e){}};
 const seedOf=()=>S.seed+(S.sub||'');
@@ -442,11 +442,12 @@ const savePity=()=>{try{localStorage.setItem('hexroll.pity',JSON.stringify(pityD
 const EPIC=['Epic','Legendary','Mythic'];
 function gradeDay(k){return grade(days[k].toUpperCase(),luckyDays[k]?3:1,pityDays[k]||0)}
 function dryDays(before){let n=0;for(const k of Object.keys(days).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&k<before).sort().reverse()){if(EPIC.includes(gradeDay(k).rar))break;n++}return n}
-const G=hex=>{const r=grade(hex,S.lucky?3:1,S.mode==='daily'?(pityDays[S.seed]||0):0);if(S.forced)r.notes.unshift(['Locker code MYTHIC',1]);return r};
+const G=hex=>{const r=grade(hex,S.lucky?3:1,S.mode==='daily'?(pityDays[S.seed]||0):0);if(S.forced)r.notes.unshift(['Locker code '+fk().toUpperCase(),1]);return r};
+const fk=()=>S.forced===true?'Mythic':S.forced;
 let owner=false;try{owner=localStorage.getItem('hexroll.owner')==='1'}catch(e){}
 let subDays={};try{subDays=JSON.parse(localStorage.getItem('hexroll.subs')||'{}')||{}}catch(e){}
 const saveOwner=()=>{try{localStorage.setItem('hexroll.owner',owner?'1':'0');localStorage.setItem('hexroll.subs',JSON.stringify(subDays))}catch(e){}};
-function freshDaily(){const t=today();const done=!!days[t];return{mode:'daily',seed:t,rolled:done,rev:Array(6).fill(done),sub:(t in subDays)?subDays[t]:(mythicDays[t]||((luckyDays[t]&&luckyDays[t]!=='x')?luckyDays[t]:'')),lucky:!!luckyDays[t],forced:!!mythicDays[t]}}
+function freshDaily(){const t=today();const done=!!days[t];return{mode:'daily',seed:t,rolled:done,rev:Array(6).fill(done),sub:(t in subDays)?subDays[t]:(mythicDays[t]||((luckyDays[t]&&luckyDays[t]!=='x')?luckyDays[t]:'')),lucky:!!luckyDays[t],forced:mythicDays[t]?(mythicDays[t].includes('~l')?'Legendary':'Mythic'):false}}
 
 function renderCards(opt={}){
   $('cards').innerHTML=cs.map((c,i)=>{
@@ -462,15 +463,15 @@ function renderCards(opt={}){
 function paintAura(){const bl=[...document.querySelectorAll('#aura i')];if(!S.rolled)return;cs.forEach((c,i)=>{if(bl[i])bl[i].style.background='#'+c.hex})}
 function updateControls(){
   const daily=S.mode==='daily';const n=S.rev.filter(Boolean).length;
-  $('modeLabel').textContent=(daily?"Today's roll":'Practice roll')+(S.forced?' · Mythic code':S.lucky?' · Lucky':'')+(owner&&daily?' · Owner mode':'');
+  $('modeLabel').textContent=(daily?"Today's roll":'Practice roll')+(S.forced?' · '+fk()+' code':S.lucky?' · Lucky':'')+(owner&&daily?' · Owner mode':'');
   $('modeLabel').className=daily?'':'practice';
   $('sub').textContent=daily?'Same six colors for everyone today.':'Not saved. Roll as much as you like.';
   $('rollBtn').disabled=!!anim||(daily&&S.rolled&&!owner)||(S.rolled&&n<6&&!(daily&&owner));
   $('rollBtn').textContent=daily?(S.rolled?(owner?'Reroll today':'Rolled today'):'Roll'):(S.rolled?'Roll again':'Roll');
   $('revealBtn').hidden=!S.rolled||n===6||!!anim;
   $('practiceBtn').hidden=!daily;$('backBtn').hidden=daily;
-  const bl=boost==='mythic'?'Mythic guarantee loaded':'Lucky boost loaded';
-  $('hint').textContent=anim?(S.forced?'Summoning a Mythic...':S.lucky?'Rolling with luck on your side...':'Rolling...'):!S.rolled?(boost?bl+(boost==='mythic'?': this roll is a guaranteed Mythic':': this roll gets 3x luck'):''):n<6?`${6-n} code${6-n>1?'s':''} left to find`:boost?(daily?bl+': use it on a practice roll or tomorrow':bl+' for your next roll'):'';
+  const bl=boost==='mythic'?'Mythic guarantee loaded':boost==='legendary'?'Legendary guarantee loaded':'Lucky boost loaded';
+  $('hint').textContent=anim?(S.forced?'Summoning a '+fk()+'...':S.lucky?'Rolling with luck on your side...':'Rolling...'):!S.rolled?(boost?bl+(boost==='mythic'?': this roll is a guaranteed Mythic':boost==='legendary'?': this roll is a guaranteed Legendary':': this roll gets 3x luck'):''):n<6?`${6-n} code${6-n>1?'s':''} left to find`:boost?(daily?bl+': use it on a practice roll or tomorrow':bl+' for your next roll'):'';
   $('hint').style.color=boost&&!anim?'var(--acc)':'';
 }
 function snap(){window.claude?.hot?.snapshot?.(()=>S)}
@@ -482,8 +483,8 @@ function doRoll(){
   S.sub=base;S.lucky=false;S.forced=false;
   const kind=boost;if(kind){boost='';saveBoost()}
   if(kind==='lucky')S.lucky=true;
-  if(kind==='mythic'){const pity=S.mode==='daily'?Math.min(10,dryDays(S.seed)):0;
-    for(let k=1;k<50000;k++){const sub=base+'~m'+k;if(grade(finalOf(rollColors(S.seed+sub)),1,pity).rar==='Mythic'){S.sub=sub;break}}S.forced=true}
+  if(kind==='mythic'||kind==='legendary'){const want=kind==='mythic'?'Mythic':'Legendary',tag=kind==='mythic'?'~m':'~l',pity=S.mode==='daily'?Math.min(10,dryDays(S.seed)):0;
+    for(let k=1;k<50000;k++){const sub=base+tag+k;if(grade(finalOf(rollColors(S.seed+sub)),1,pity).rar===want){S.sub=sub;break}}S.forced=want}
   cs=rollColors(seedOf());S.rolled=true;S.rev=Array(6).fill(false);
   $('combine').hidden=true;$('report').hidden=true;
   if(S.mode==='daily'){pityDays[S.seed]=Math.min(10,dryDays(S.seed));savePity();days[S.seed]=finalOf(cs);if(S.lucky)luckyDays[S.seed]=S.sub||'x';else delete luckyDays[S.seed];if(S.forced)mythicDays[S.seed]=S.sub;else delete mythicDays[S.seed];subDays[S.seed]=S.sub||'';saveBoost();saveOwner();saveDays();renderStreak();}
@@ -799,10 +800,10 @@ $('replayBtn').addEventListener('click',()=>lootReveal(finalOf(cs)));
 $('lockerBtn').addEventListener('click',()=>{const p=$('lockerPanel'),open=p.hidden;p.hidden=!open;$('lockerBtn').setAttribute('aria-expanded',open);if(open){$('lockerInput').focus();p.scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'nearest'})}});
 $('lockerForm').addEventListener('submit',e=>{e.preventDefault();const code=$('lockerInput').value.replace(/\s+/g,'').toUpperCase(),m=$('lockerMsg');const say=(t,c)=>{m.textContent=t;m.className=c};
   if(code==='OWNER123'||code==='OWNER321'){owner=code==='OWNER123';saveOwner();SFX.ok();$('lockerInput').value='';say(owner?'Owner mode on: unlimited daily rolls. Enter OWNER321 to turn it off.':'Owner mode off: back to one daily roll.','ok');updateControls();return}
-  const CODES={LUCKY:{kind:'lucky',key:'hexroll.redeemed',msg:'Unlocked! Your next roll gets 3x luck.'},MYTHIC:{kind:'mythic',key:'hexroll.redeemed.mythic',repeat:true,msg:'Unlocked! Your next roll is a guaranteed Mythic.'}};
+  const CODES={LUCKY:{kind:'lucky',key:'hexroll.redeemed',msg:'Unlocked! Your next roll gets 3x luck.'},MYTHIC:{kind:'mythic',key:'hexroll.redeemed.mythic',repeat:true,msg:'Unlocked! Your next roll is a guaranteed Mythic.'},LEGENDARY:{kind:'legendary',key:'hexroll.redeemed.legendary',repeat:true,msg:'Unlocked! Your next roll is a guaranteed Legendary.'}};
   if(!code)return say('Type a code first.','bad');
   const c=CODES[code];if(!c){SFX.bad();return say('That code doesn\'t open anything.','bad')}
-  if(boost)return say((boost==='mythic'?'MYTHIC':'LUCKY')+' is already loaded. Roll to use it first.','ok');
+  if(boost)return say(boost.toUpperCase()+' is already loaded. Roll to use it first.','ok');
   let used='';try{used=localStorage.getItem(c.key)||''}catch(_){}
   if(used===today()&&!c.repeat)return say(code+' was already used today. Come back tomorrow.','bad');
   boost=c.kind;saveBoost();try{localStorage.setItem(c.key,today())}catch(_){}
